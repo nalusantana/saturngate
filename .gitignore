@@ -1,0 +1,12 @@
+# Python
+analyzer/venv/
+analyzer/__pycache__/
+*.pyc
+.env
+
+# Go
+gateway/gateway.exe
+gateway/bin/
+
+# OS
+.DS_Store

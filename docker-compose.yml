@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  # microsserviço 1: gateway go
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    container_name: saturngate_gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - ANALYZER_URL=http://analyzer:8000
+    depends_on:
+      - analyzer
+    networks:
+      - saturngate_net
+
+  # microsserviço 2: motor de analise python/FastAPI
+  analyzer:
+    build:
+      context: ./analyzer
+      dockerfile: Dockerfile
+    container_name: saturngate_analyzer
+    ports:
+      - "8000:8000"
+    networks:
+      - saturngate_net
+
+networks:
+  saturngate_net:
+    driver: bridge
