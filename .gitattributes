@@ -1,0 +1,15 @@
+# normalização de fim de linha
+# o projeto é editado no Windows e executado em contêineres Linux, então o
+# repositório guarda todo arquivo de texto com LF, independentemente do sistema de quem editou
+# evita que o mesmo arquivo apareça alterado por causa apenas do terminador de linha
+* text=auto eol=lf
+
+# arquivos binários: sem normalização e sem diff textual
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.ico binary
+*.woff binary
+*.woff2 binary

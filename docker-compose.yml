@@ -1,29 +1,77 @@
-version: '3.8'
+# SaturnGate — orquestração dos microsserviços
+#
+# Serviços:
+#   gateway   Gateway de Segurança [Golang]
+#   analyzer  Motor de Análise [Python/FastAPI]
+#   mock-llm  substituto da "API do LLM" externa
+#
+# O mock-llm não é um contêiner interno do SaturnGate: ele ocupa o lugar do
+# sistema externo "API do LLM" modelado no C4 níveis 1 e 2
+
+name: saturngate
 
 services:
-  # microsserviço 1: gateway go
   gateway:
     build:
       context: ./gateway
       dockerfile: Dockerfile
     container_name: saturngate_gateway
     ports:
-      - "8080:8080"
+      - "${GATEWAY_PORT:-8080}:8080"
     environment:
-      - ANALYZER_URL=http://analyzer:8000
+      GATEWAY_PORT: "8080"
+      ANALYZER_URL: "http://analyzer:8000"
+      LLM_URL: "http://mock-llm:9000"
+      LLM_PATH: "/v1/chat/completions"
+      # Configurações de política — ver .env.example
+      FAIL_MODE: "${FAIL_MODE:-closed}"
+      MASK_STYLE: "${MASK_STYLE:-generic}"
+      VAULT_TTL: "${VAULT_TTL:-5m}"
+      ANALYZER_TIMEOUT: "${ANALYZER_TIMEOUT:-5s}"
+      LLM_TIMEOUT: "${LLM_TIMEOUT:-60s}"
+      HTTP_READ_TIMEOUT: "${HTTP_READ_TIMEOUT:-15s}"
+      HTTP_WRITE_TIMEOUT: "${HTTP_WRITE_TIMEOUT:-90s}"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+    # A condição de saúde substitui o `depends_on` simples, que aguardava apenas
+    # o start do contêiner e fazia o Gateway receber connection refused no boot
     depends_on:
-      - analyzer
+      analyzer:
+        condition: service_healthy
+      mock-llm:
+        condition: service_healthy
+    restart: unless-stopped
     networks:
       - saturngate_net
 
-  # microsserviço 2: motor de analise python/FastAPI
   analyzer:
     build:
       context: ./analyzer
       dockerfile: Dockerfile
     container_name: saturngate_analyzer
     ports:
-      - "8000:8000"
+      - "${ANALYZER_PORT:-8000}:8000"
+    environment:
+      PORT: "8000"
+      CLASSIFIER_BACKEND: "${CLASSIFIER_BACKEND:-rules}"
+      NER_ENABLED: "${NER_ENABLED:-false}"
+      MASK_STYLE: "${MASK_STYLE:-generic}"
+      RISK_THRESHOLD: "${RISK_THRESHOLD:-0.5}"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+    restart: unless-stopped
+    networks:
+      - saturngate_net
+
+  # Mock da API do LLM, apenas para desenvolvimento
+  mock-llm:
+    build:
+      context: ./mock-llm
+      dockerfile: Dockerfile
+    container_name: saturngate_mock_llm
+    ports:
+      - "${MOCK_LLM_PORT:-9000}:9000"
+    environment:
+      PORT: "9000"
+    restart: unless-stopped
     networks:
       - saturngate_net
 

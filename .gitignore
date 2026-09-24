@@ -1,12 +1,82 @@
-# Python
-analyzer/venv/
-analyzer/__pycache__/
-*.pyc
+# SaturnGate — arquivos que não entram no versionamento
+#
+# A regra de projeto é que o repositório contenha apenas código e documentação.
+# Nada que dependa da máquina de quem executou — ambientes virtuais, cadeia de
+# ferramentas, configuração local ou dado de execução
+
+# Configuração local e segredos
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.credentials
+credentials.json
+service-account*.json
+secrets/
 
-# Go
-gateway/gateway.exe
+# Python: ambientes virtuais, bytecode e caches de ferramentas
+**/venv/
+**/.venv/
+**/__pycache__/
+*.py[cod]
+*$py.class
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+
+# Go: binários e artefatos de teste
 gateway/bin/
+gateway/gateway.exe
+*.exe
+*.test
+*.out
+coverage.*
 
-# OS
+# Cadeia de ferramentas local: Go portátil usado para compilar e testar o
+# Gateway. Não é código do projeto e é recriável a partir de https://go.dev/dl/.
+.tools/
+
+# Dados e artefatos do Motor de Análise
+data/
+datasets/
+*.csv
+*.tsv
+*.jsonl
+*.parquet
+*.sqlite
+*.db
+*.joblib
+*.pkl
+*.pickle
+*.pt
+*.h5
+*.onnx
+*.safetensors
+
+# Logs e saída de execução
+*.log
+logs/
+
+# Sistemas operacionais
 .DS_Store
+Thumbs.db
+desktop.ini
+*~
+
+# Editores e IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# diagrams.net: arquivos de backup gerados ao editar os diagramas
+*.drawio.bkp
+*.dio
+.~lock.*
