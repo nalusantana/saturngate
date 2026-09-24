@@ -1,0 +1,11 @@
+# Motor de Analise (Python 3.11)
+# dependencias fixadas para build reproduzivel
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.0
+
+# Testes
+# TestClient do FastAPI exige httpx
+pytest==8.3.4
+httpx==0.28.1
