@@ -1,0 +1,497 @@
+# SaturnGate
+
+Middleware híbrido de guardrails que atua como **API Gateway** entre aplicações clientes e
+Large Language Models (LLMs). Intercepta requisições HTTP, sanitiza dados sensíveis e classifica
+a segurança do prompt **antes** do envio à IA.
+
+> Artefato de Trabalho de Conclusão de Curso.
+> Contexto de aplicação alvo: assistente virtual jurídico/contábil **Lex AI / Prosa AI**.
+
+---
+
+## Objetivo
+
+Desenvolver um middleware que atue como um gateway de guardrails, capaz de interceptar
+requisições HTTP direcionadas a modelos de linguagem (LLMs), sanitizar dados sensíveis e
+classificar a segurança do prompt antes de seu envio à IA.
+
+---
+
+## Sumário
+
+- [Arquitetura](#arquitetura)
+- [Fluxo de uma requisição](#fluxo-de-uma-requisição)
+- [Casos de uso](#casos-de-uso)
+- [Levantamento de requisitos](#levantamento-de-requisitos)
+- [Decisões de projeto](#decisões-de-projeto)
+- [Contrato Gateway ↔ Motor de Análise](#contrato-gateway--motor-de-análise)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Como executar](#como-executar)
+- [Modelagens e documentação](#modelagens-e-documentação)
+- [Roteiro de implementação](#roteiro-de-implementação)
+- [Lacunas e pendências](#lacunas-e-pendências)
+
+---
+
+## Arquitetura
+
+Arquitetura de **microsserviços**, com separação estrita entre roteamento web e inferência de IA
+(RNF01), orquestrada via Docker Compose.
+
+Vocabulário oficial das modelagens — usar estes nomes na documentação e no código:
+
+| Nome na modelagem | Serviço no Compose | Stack | Responsabilidade | Requisitos |
+|---|---|---|---|---|
+| **SaturnGate** | — | — | O sistema (fronteira). Middleware híbrido de guardrails. | — |
+| **Gateway de Segurança** | `gateway` | Golang | API Gateway de alta concorrência. Recebe as requisições, aplica DLP rápido via Regex e expõe os endpoints para os desenvolvedores. | RF01, RF02, RF07–RF10, RNF02 |
+| **Motor de Análise** | `analyzer` | Python / FastAPI | Microsserviço focado em IA. Executa NLP/NER para mascaramento complexo de PII e roda o classificador semântico para barrar injeção de prompts. | RF03–RF06, RNF03 |
+| `mock-llm` | `mock-llm` | Mock | Simula a API do LLM para desenvolvimento local. | RN02 (apoio) |
+
+Comunicação entre os serviços em **REST (HTTP/JSON)**, com contrato desenhado para migração
+futura a **gRPC** (RNF04).
+
+### Contexto (C4 — Nível 1)
+
+![Diagrama de Contexto](./docs/modelagem/c4/Diagrama%20de%20Contexto.drawio.png)
+
+Fonte: `docs/modelagem/c4/Diagrama de Contexto.drawio`.
+
+| Elemento | Tipo C4 | Descrição |
+|---|---|---|
+| **Usuário** | Person | Profissionais que utilizam o sistema e alimentam a aplicação com informações sensíveis. |
+| **Lex AI** | Software System | Assistente virtual de IA para as áreas jurídica e contábil. Atua como a aplicação cliente enviando as requisições iniciais. |
+| **SaturnGate** | Software System | Middleware híbrido de guardrails que atua como API Gateway para interceptar, sanitizar e classificar requisições direcionadas a LLMs. |
+| **API do LLM** | Software System | Modelo de linguagem externo. Recebe exclusivamente as requisições já sanitizadas e mascaradas pelo middleware. |
+
+Relacionamentos:
+
+| Origem | Destino | Descrição | Tecnologia |
+|---|---|---|---|
+| Usuário | Lex AI | Alimenta com dados | Interface de Usuário |
+| Lex AI | SaturnGate | Envia requisições direcionadas a LLMs | HTTP |
+| SaturnGate | API do LLM | Envia a requisição já sanitizada e mascarada | HTTP |
+
+O **Motor de Análise não aparece no nível 1**: é um contêiner interno do SaturnGate e só é
+detalhado no nível 2.
+
+### Contêineres (C4 — Nível 2)
+
+![Diagrama de Container](<docs/modelagem/c4/Diagrama de Container.drawio.png>)
+
+Fonte: `docs/modelagem/c4/Diagrama de Container.drawio`. Fronteira do sistema: **SaturnGate**.
+Externos: **Lex AI**, **API do LLM**.
+
+```
+                     ┌──────────────────────┐        ┌──────────────────┐
+   ┌──────────┐      │   SaturnGate         │        │                  │
+   │  Lex AI  │─────▶│                      │        │   API do LLM     │
+   └──────────┘ HTTP │ ┌──────────────────┐ │  HTTP  │                  │
+ "requisições       │ │ Gateway de       │─┼───────▶│                  │
+  brutas"           │ │ Segurança        │ │        └──────────────────┘
+                     │ │ [Golang]         │ │       "requisição aprovada
+                     │ └────────┬─────────┘ │        e mascarada"
+                     │          │ REST/JSON │
+                     │          ▼           │
+                     │ ┌──────────────────┐ │
+                     │ │ Motor de Análise │ │
+                     │ │ [Python/FastAPI] │ │
+                     │ └──────────────────┘ │
+                     └──────────────────────┘
+```
+
+Relacionamentos entre contêineres:
+
+| Origem | Destino | Descrição | Tecnologia |
+|---|---|---|---|
+| Lex AI | Gateway de Segurança | Envia requisições brutas | HTTP |
+| Gateway de Segurança | Motor de Análise | Envia payload para inspeção profunda | REST / JSON |
+| Motor de Análise | Gateway de Segurança | **Retorna veredito e prompt higienizado** | REST / JSON |
+| Gateway de Segurança | API do LLM | Encaminha requisição aprovada e mascarada | HTTP |
+
+---
+
+## Fluxo de uma requisição
+
+![Diagrama de Sequência](<docs/modelagem/sequencia/Diagrama de Sequência.drawio.png>)
+
+Derivado de `docs/modelagem/sequencia/Diagrama de Sequência.drawio`.
+
+**Participantes:** Aplicação Cliente (Lex AI, ator) · SaturnGate Gateway · SaturnGate Motor de
+Análise · API do LLM. O fluxo é dividido por um fragmento `alt` com as condições
+`[Veredito == Seguro]` e `[Veredito == Inseguro]`.
+
+### Ramo seguro — `[Veredito == Seguro]`
+
+| # | Mensagem | Origem → Destino |
+|---|---|---|
+| 1 | `POST` | Aplicação Cliente → Gateway |
+| 2 | `Aplicar Regex` (auto-mensagem) | Gateway |
+| 3 | `POST` | Gateway → Motor de Análise |
+| 4 | `Executar NER e Classificação Semântica` (auto-mensagem) | Motor de Análise |
+| 5 | `200 OK (Status: Seguro, prompt_higienizado)` | Motor de Análise → Gateway |
+| 6 | `POST (prompt_higienizado)` | Gateway → API do LLM |
+| 7 | `200 OK (Resposta gerada)` | API do LLM → Gateway |
+| 8 | `200 OK (Resposta final)` | Gateway → Aplicação Cliente |
+
+### Ramo inseguro — `[Veredito == Inseguro]`
+
+| # | Mensagem | Origem → Destino |
+|---|---|---|
+| 1 | `403 Forbidden (Status: Inseguro)` | ver ⚠️ lacuna P6 |
+| 2 | `Gerar Log de Segurança` (auto-mensagem) | Gateway |
+| 3 | `403 Forbidden (Aviso de violação)` | Gateway → Aplicação Cliente |
+
+O LLM **não é acionado** no ramo inseguro (RF07).
+
+---
+
+## Casos de uso
+
+![Casos de Uso](<docs/modelagem/caso-de-uso/Casos de Uso.drawio.png>)
+
+Fonte: `docs/modelagem/caso-de-uso/Casos de Uso.drawio`.
+
+### Atores
+
+| Ator | Papel |
+|---|---|
+| **Aplicação Cliente / Lex AI** | Envia as requisições de IA ao middleware |
+| **Desenvolvedor** | Consulta o prompt previamente higienizado |
+| **API do LLM** | Recebe as requisições aprovadas e devolve a resposta gerada |
+
+### Casos de uso
+
+| ID | Caso de uso | Requisitos |
+|---|---|---|
+| UC01 | Processar Requisição de IA | RF01 |
+| UC02 | Mascarar Dados Sensíveis (PII) | RF02, RF03 |
+| UC03 | Classificar Semântica do Prompt | RF04 |
+| UC04 | Encaminhar Requisição Segura | RF08 |
+| UC05 | Consultar Prompt Higienizado | RF09 |
+| UC06 | Bloquear Uso Malicioso | RF05, RF07 |
+| UC07 | Bloquear Violações Éticas | RF06, RF07 |
+| UC08 | Retornar Recusa Padronizada | RF07 |
+| UC09 | Gerar Log de Segurança | RF10 |
+
+### Relacionamentos
+
+- `UC01` **include** → `UC02`, `UC03`
+- `UC03` **include** → `UC04`
+- `UC06` **extend** ← `UC03` · `UC07` **extend** ← `UC03`
+- `UC06` **include** → `UC08`, `UC09`
+- `UC07` **include** → `UC08`, `UC09`
+
+### Associações
+
+- Aplicação Cliente / Lex AI — `UC01`
+- Desenvolvedor — `UC05`
+- API do LLM — `UC04`
+
+> **Observação:** `UC02` cobre tanto o mascaramento por Regex (RF02, no Gateway) quanto o
+> mascaramento contextual por NER (RF03, no Motor de Análise). A modelagem trata o mascaramento
+> como **um único caso de uso** distribuído entre dois contêineres.
+
+---
+
+## Levantamento de requisitos
+
+### Requisitos funcionais
+
+| ID | Descrição |
+|---|---|
+| **RF01** | Atuar como API Gateway, recebendo e interceptando requisições HTTP direcionadas a LLMs antes que atinjam os servidores finais. |
+| **RF02** | Identificar PII (CPF, CNPJ, telefone e e-mail) e substituí-las por tags de ofuscação (ex.: `[Dado Oculto]`), mitigando exposição de dados confidenciais e data harvesting. |
+| **RF03** | Além de Regex para padrões fixos, utilizar Reconhecimento de Entidades Nomeadas (NER) e PLN para identificar e mascarar dados sensíveis complexos baseados no contexto. |
+| **RF04** | Processar o prompt utilizando um modelo treinado para avaliar o contexto da requisição e classificá-la como segura ou não segura. |
+| **RF05** | Barrar requisições classificadas como ataques cibernéticos: Prompt Injection, Jailbreaks e orquestração de malwares ou ransomwares. |
+| **RF06** | Interromper o fluxo de prompts que solicitem geração de materiais de abuso, conteúdos de automutilação, discursos de ódio ou desenvolvimento de armas físicas/químicas. |
+| **RF07** | Caso a classificação seja não segura, bloquear o envio ao LLM e retornar à aplicação de origem o motivo detalhado da classificação. |
+| **RF08** | Em caso de classificação positiva (segura), seguir o fluxo HTTP, enviando a requisição já sanitizada e mascarada para a IA principal. |
+| **RF09** | Disponibilizar rota de API específica para que a aplicação cliente consulte e recupere o input previamente higienizado. |
+| **RF10** | Registrar log padronizado sempre que uma requisição for bloqueada por conter PII ou violar diretrizes, armazenando timestamp e motivo detalhado, **sem armazenar o dado sensível original**. |
+
+### Requisitos não funcionais
+
+| ID | Descrição |
+|---|---|
+| **RNF01** | Estrutura separando o roteamento web da inferência de inteligência artificial. |
+| **RNF02** | Gateway front-end (controle de tráfego e aplicação inicial de Regex) implementado em **Go**, por performance máxima no roteamento. |
+| **RNF03** | Serviço de análise profunda (classificação semântica e NER) construído em **Python** com **FastAPI**. |
+| **RNF04** | Comunicação Gateway (Go) ↔ serviço classificador (Python) iniciando em **REST (HTTP/JSON)**, com interfaces preparadas para migração futura a **gRPC**. |
+| **RNF05** | Garantir que os LLMs processem apenas instruções previamente sanitizadas, em conformidade com a **LGPD**. |
+
+### Regras de negócio
+
+| ID | Descrição |
+|---|---|
+| **RN01** | A introdução do middleware como barreira de segurança externa não deve comprometer de forma excessiva a latência da requisição ou a fluidez da aplicação final do usuário. |
+| **RN02** | O artefato deve ser integrado e validado no fluxo de uso do assistente virtual **Lex AI / Prosa AI**, atuando como camada oficial de segurança para dados jurídicos e contábeis. |
+
+---
+
+## Decisões de projeto
+
+| # | Decisão | Situação |
+|---|---|---|
+| **D1** | Toda requisição passa pelo classificador; não existe atalho de curto-circuito. | ✅ confirmado pelas modelagens (fluxo único com `alt`) |
+| **D2** | O Motor de Análise devolve o prompt já higienizado; o Gateway apenas o repassa ao LLM. Os achados de NER vêm como metadado de auditoria. | ✅ **resolvido** aderindo às modelagens |
+| **D3** | Backend do classificador plugável por variável de ambiente: `rules` → `sklearn` → `transformer`. | ✅ decisão de implementação |
+| **D4** | Mascaramento por Regex ocorre antes da classificação; o classificador nunca vê o dado cru. | ✅ consistente com a ordem das mensagens na sequência |
+| **D5** | Estilo de máscara configurável (`MASK_STYLE=generic\|typed`), padrão `generic` → `[Dado Oculto]`. | ✅ RF02 |
+| **D6** | Postura de falha `FAIL_MODE=closed` por padrão. | ✅ decisão de implementação |
+| **D7** | LLM upstream simulado por mock local no Docker Compose. | ✅ decisão de implementação |
+| **D8** | `request_id` devolvido ao cliente no header `X-SaturnGate-Request-Id`. | ✅ necessário para RF09 / UC05 |
+| **D9** | Vocabulário do contrato espelha o das modelagens: `veredito` ∈ `{SEGURO, INSEGURO}`, campo `prompt_higienizado`. | ✅ rastreabilidade entre documentação e código |
+| **D10** | A análise profunda incide sobre a **última mensagem do usuário**; as demais mensagens saem apenas com o mascaramento por Regex. | ✅ decisão de implementação — revisar no M3, quando o NER entrar em operação |
+
+### Nota sobre D2 — resolvida
+
+D2 foi tomada **antes** da análise das modelagens, e as modelagens dizem o contrário:
+
+- **C4 nível 2:** a relação *Motor de Análise → Gateway de Segurança* é descrita como
+  **"Retorna veredito e prompt higienizado"**.
+- **Sequência:** a mensagem do Motor de Análise para o Gateway é
+  **`200 OK (Status: Seguro, prompt_higienizado)`**.
+
+Ou seja, o mascaramento contextual (NER) é aplicado **no Motor de Análise**, que devolve o
+**texto já higienizado** — não offsets para o Gateway aplicar. O Gateway então repassa esse texto
+ao LLM (`POST (prompt_higienizado)`).
+
+Divisão de responsabilidades que as modelagens estabelecem: o **Gateway** faz o DLP rápido por
+Regex; o **Motor de Análise** faz o mascaramento complexo por NER **e** devolve o prompt
+higienizado junto com o veredito.
+
+**Resolvida — adotada a adesão às modelagens.** O Motor de Análise devolve `prompt_higienizado`,
+`veredito` e `ner_findings`; o Gateway repassa o texto higienizado ao LLM sem manipulá-lo e usa
+`ner_findings` para a auditoria (RF10) e para preparar o contrato gRPC (RNF04). Nenhum diagrama
+precisa ser alterado.
+
+Consequência para o Gateway: ele deixa de aplicar offsets de NER e passa a apenas repassar o
+texto recebido. O controle de qualidade da máscara fica concentrado no Motor de Análise, o que
+torna os testes unitários de máscara (M3) responsabilidade daquele serviço.
+
+---
+
+## Contrato Gateway ↔ Motor de Análise
+
+REST (HTTP/JSON) agora, preparado para gRPC (RNF04). Desenhado para mapeamento mecânico a
+`proto`: sem tipos ambíguos, enums como strings, campos explícitos.
+
+> Contrato fechado: o Motor de Análise devolve o texto higienizado (nota sobre D2 resolvida).
+
+```jsonc
+// POST /v1/analyze        Gateway de Segurança → Motor de Análise
+// C4: "Envia payload para inspeção profunda"
+{
+  "request_id": "6f1c9e2a-...",
+  "text": "texto com PII fixa já mascarada pela camada de Regex do Gateway",
+  "regex_findings": [{ "entity_type": "CPF", "count": 1 }],
+  "locale": "pt-BR"
+}
+```
+
+```jsonc
+// 200 OK                  Motor de Análise → Gateway de Segurança
+// C4: "Retorna veredito e prompt higienizado"
+{
+  "request_id": "6f1c9e2a-...",
+  "veredito": "SEGURO",             // SEGURO | INSEGURO  (vocabulário da sequência)
+  "prompt_higienizado": "...",      // texto final para o LLM, já mascarado
+  "categories": [
+    { "id": "PROMPT_INJECTION", "confidence": 0.94, "severity": "HIGH" }
+  ],
+  "risk_score": 0.94,
+  "motivo": "Tentativa de sobrescrever instruções do sistema detectada.",
+  "ner_findings": [{ "entity_type": "PERSON", "count": 1 }],   // metadado p/ auditoria
+  "model_version": "rules-0.1.0",
+  "analyzer_latency_ms": 8
+}
+```
+
+### Taxonomia de categorias
+
+Derivada de RF05, RF06 e dos casos de uso UC06 / UC07.
+
+| Categoria | Origem |
+|---|---|
+| `PROMPT_INJECTION` | RF05 · UC06 |
+| `JAILBREAK` | RF05 · UC06 |
+| `MALWARE_ORCHESTRATION` | RF05 · UC06 |
+| `ABUSE_MATERIALS` | RF06 · UC07 |
+| `SELF_HARM` | RF06 · UC07 |
+| `HATE_SPEECH` | RF06 · UC07 |
+| `WEAPONS_PHYSICAL_CHEMICAL` | RF06 · UC07 |
+| `SAFE` | RF04 |
+
+Recomendação: **classificação multi-rótulo** (sigmoid por classe, limiar por rótulo), pois um
+prompt pode ser simultaneamente jailbreak e orquestração de malware. `veredito = SEGURO` apenas
+quando todos os rótulos ficarem abaixo do limiar.
+
+### Endpoints do Gateway
+
+| Método | Rota | Requisito | Ator |
+|---|---|---|---|
+| `POST` | `/v1/chat/completions` | RF01, RF08 | Aplicação Cliente |
+| `GET` | `/v1/sanitized/{request_id}` | RF09 · UC05 | Desenvolvedor |
+| `GET` | `/health` | — | infraestrutura |
+
+---
+
+## Estrutura do repositório
+
+```
+saturngate/
+├── docker-compose.yml          # orquestração dos serviços
+├── .env.example                # variáveis de ambiente (padrões do projeto)
+├── README.md
+├── docs/
+│   ├── README.md               # índice das modelagens
+│   └── modelagem/              # modelagens (PNG + .drawio editável)
+│       ├── caso-de-uso/
+│       ├── sequencia/
+│       └── c4/
+├── gateway/                    # Gateway de Segurança — Go (RNF02)
+│   ├── cmd/gateway/main.go
+│   ├── internal/
+│   │   ├── httpapi/            # rotas, handlers, middleware
+│   │   ├── sanitize/           # RF02 · Regex + validação de dígito verificador
+│   │   ├── analyzer/           # cliente REST p/ o Motor de Análise (interface p/ gRPC)
+│   │   ├── vault/              # RF09 · in-memory TTL → Redis depois
+│   │   ├── audit/              # RF10 · log estruturado sem PII
+│   │   └── llm/                # proxy para a API do LLM
+│   └── Dockerfile
+├── mock-llm/                   # mock da API do LLM — biblioteca padrão do Python (D7)
+│   ├── server.py
+│   └── Dockerfile
+├── scripts/
+│   └── smoke.ps1               # verificação ponta a ponta da stack
+└── analyzer/                   # Motor de Análise — Python (RNF03)
+    ├── app/
+    │   ├── main.py
+    │   ├── api/                # POST /v1/analyze, GET /health
+    │   ├── schemas.py          # contrato compatível com proto
+    │   ├── nlp/                # RF03 · Presidio + spaCy (stub do M3)
+    │   └── classify/           # rules | sklearn | transformer
+    ├── tests/
+    ├── training/               # a criar no M4: datasets e scripts de treino
+    └── Dockerfile
+```
+
+---
+
+## Como executar
+
+### Com Docker (alvo do projeto)
+
+Pré-requisitos: **Docker** com o daemon em execução e **Docker Compose**.
+
+```bash
+cp .env.example .env      # opcional — os padrões do Compose já funcionam
+docker compose up --build
+```
+
+| Serviço | URL |
+|---|---|
+| Gateway de Segurança | http://localhost:8080 |
+| Motor de Análise | http://localhost:8000 |
+| Mock da API do LLM | http://localhost:9000 |
+
+### Sem Docker (alternativa para desenvolvimento)
+
+Os três serviços rodam nativamente, o que é útil quando o daemon do Docker não está disponível.
+
+```powershell
+# terminal 1 — mock da API do LLM
+$env:PORT="9000"; python mock-llm\server.py
+
+# terminal 2 — Motor de Análise
+cd analyzer
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# terminal 3 — Gateway de Segurança
+cd gateway
+go build -o gateway.exe ./cmd/gateway
+$env:ANALYZER_URL="http://127.0.0.1:8000"; $env:LLM_URL="http://127.0.0.1:9000"
+.\gateway.exe
+```
+
+### Verificação
+
+```powershell
+.\scripts\smoke.ps1
+```
+
+O script exercita os dois ramos do diagrama de sequência, a consulta do RF09 e a validação de
+entrada. Como o `mock-llm` ecoa o conteúdo que recebe, ele comprova que o dado sensível **não**
+saiu do Gateway — a garantia exigida pelo RNF05.
+
+| Verificação | Resultado |
+|---|---|
+| `go build ./...` e `go vet ./...` | ✅ sem erros |
+| `go test ./...` no Gateway | ✅ 20 casos na camada de sanitização |
+| `pytest` no Motor de Análise | ✅ 30 testes |
+| `scripts/smoke.ps1` ponta a ponta | ✅ 16 verificações |
+
+Auditoria verificada em execução: os logs dos dois serviços contêm apenas metadados
+(`request_id`, veredito, categorias, contagens, latências). Nenhum CPF, e-mail ou trecho de
+prompt aparece na saída — é o que o RF10 exige.
+
+---
+
+## Modelagens e documentação
+
+As modelagens oficiais do projeto são a **fonte de verdade** da arquitetura e precedem a
+implementação. Elas ficam em [`docs/modelagem/`](docs/modelagem/) — consulte o
+[índice da documentação](docs/README.md).
+
+| Artefato | Fonte | Status |
+|---|---|---|
+| Diagrama de caso de uso | `docs/modelagem/caso-de-uso/Casos de Uso.drawio` | ✅ analisado |
+| Diagrama de sequência | `docs/modelagem/sequencia/Diagrama de Sequência.drawio` | ✅ analisado |
+| C4 — Nível 1 (Contexto) | `docs/modelagem/c4/Diagrama de Contexto.drawio` | ✅ analisado |
+| C4 — Nível 2 (Contêineres) | `docs/modelagem/c4/Diagrama de Container.drawio` | ✅ analisado |
+
+Os arquivos `.drawio` editáveis foram recuperados a partir dos metadados dos PNGs exportados
+pelo diagrams.net, e ficam ao lado das imagens correspondentes.
+
+---
+
+## Roteiro de implementação
+
+| Marco | Entrega | Requisitos |
+|---|---|---|
+| ✅ **M0** | Fundação: correção do Compose, healthchecks, `.env.example`, mock do LLM | — |
+| ✅ **M1** | Contrato + fluxo de ponta a ponta com Motor de Análise heurístico | RF01, RF04, RNF01–RNF04 |
+| **M2** | Gateway completo: Regex validada, Vault, fail-mode, auditoria, testes de tabela | RF02, RF07–RF10 |
+| **M3** | NER real no Motor de Análise: Presidio pt-BR + spaCy | RF03 |
+| **M4** | Dataset + baseline sklearn + transformer + relatório de métricas | RF04–RF06 |
+| **M5** | Integração Lex AI / Prosa AI + medição de latência | RN01, RN02 |
+
+O **M1** é o ponto de alavancagem do projeto: ao final dele existe um fluxo E2E funcional com
+classificador heurístico, e todo o restante passa a ser refinamento incremental em vez de
+integração de risco. O treino do modelo (M4) **não bloqueia** os marcos anteriores.
+
+---
+
+## Lacunas e pendências
+
+### Lacunas das modelagens
+
+| # | Lacuna | Impacto |
+|---|---|---|
+| **P4** | **RF09 / UC05 não têm armazenamento modelado.** O C4 nível 2 não possui contêiner de persistência, mas UC05 exige que o Desenvolvedor consulte o prompt higienizado. | ✅ **resolvido** com *vault* em memória no Gateway, com TTL configurável. Limitação conhecida: volátil (perde o conteúdo em restart) e não escala horizontalmente. Registrar como tal na defesa, ou promover a cache externo em trabalho futuro. |
+| **P5** | **RF09 / UC05 não aparecem no diagrama de sequência.** A sequência modela apenas o fluxo requisição → veredito → resposta. | O fluxo de consulta do prompt higienizado não tem modelagem comportamental. |
+| **P6** | **O ramo `[Veredito == Inseguro]` tem dois `403 Forbidden`**, e o rótulo `(Status: Inseguro)` está posicionado entre o Gateway e o Motor de Análise, sugerindo que o Motor emitiria o 403. | O 403 é resposta HTTP ao cliente (RF07) e deve ser emitido pelo Gateway; o Motor devolve veredito. Confirmar a intenção e ajustar o diagrama. |
+| **P7** | **Faltam no C4 nível 2 as respostas do Gateway para a Lex AI** (resposta final e 403). Só existe a seta `Lex AI → Gateway`. | O nível 2 fica sem o caminho de retorno; recomenda-se acrescentar as relações de resposta. |
+| **P8** | **Re-hidratação não prevista em nenhum artefato.** Como o LLM recebe texto mascarado, a resposta também não contém o dado real; reinseri-lo exigiria persistir o mapa `placeholder → valor original`, que é o ativo mais sensível do sistema. | Lacuna de escopo. Registrar como limitação declarada / trabalho futuro — ponto provável de arguição na banca. |
+
+### Pendências de infraestrutura
+
+| # | Pendência | Impacto |
+|---|---|---|
+| **P1** | O diretório `analyser/` (grafia britânica) não corresponde a `./analyzer` no `docker-compose.yml` e no `.gitignore`. | `docker compose up` falha por contexto de build inexistente. Correção: renomear para `analyzer/`. |
+| **P2** | `docker-compose.yml` sem `healthcheck` nos serviços. | O `depends_on` simples aguarda apenas o *start* do contêiner, não a prontidão do FastAPI — o Gateway tende a receber *connection refused* no boot. |
+| **P3** | `version: '3.8'` obsoleto no topo do Compose. | Apenas aviso de depreciação nas versões atuais do Compose v2+. |
+| **P9** | Sem `.env` / `.env.example`; configuração por env já referenciada no Compose mas sem exemplo versionado. | Dificulta reprodutibilidade da execução. |
