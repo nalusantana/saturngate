@@ -420,6 +420,13 @@ $env:ANALYZER_URL="http://127.0.0.1:8000"; $env:LLM_URL="http://127.0.0.1:9000"
 ### Verificação
 
 ```powershell
+# testes unitários do Gateway de Segurança
+cd gateway; go vet ./...; go test ./... -count=1
+
+# testes do Motor de Análise
+cd analyzer; .\venv\Scripts\python.exe -m pytest
+
+# fluxo ponta a ponta, com a stack em execução
 .\scripts\smoke.ps1
 ```
 
@@ -429,10 +436,16 @@ saiu do Gateway — a garantia exigida pelo RNF05.
 
 | Verificação | Resultado |
 |---|---|
-| `go build ./...` e `go vet ./...` | ✅ sem erros |
-| `go test ./...` no Gateway | ✅ 20 casos na camada de sanitização |
+| `go build ./...`, `go vet ./...` e `gofmt -l .` | ✅ sem erros e nenhum arquivo fora de formato |
+| `go test ./...` no Gateway | ✅ 78 casos nos 7 pacotes: sanitização, fluxo HTTP, Vault, configuração, auditoria e clientes |
 | `pytest` no Motor de Análise | ✅ 30 testes |
 | `scripts/smoke.ps1` ponta a ponta | ✅ 16 verificações |
+
+Os testes do Gateway usam `httptest` com dublês do Motor de Análise e do LLM, então cobrem os
+ramos negativos que o script ponta a ponta não alcança: veredito inseguro sem acionar o LLM,
+Motor de Análise indisponível nas duas posturas de falha (`FAIL_MODE`), veredito fora do contrato,
+LLM inalcançável e as entradas inválidas. O detector de corrida (`go test -race`) não roda na
+cadeia de ferramentas local, por exigir cgo com gcc de 64 bits.
 
 Auditoria verificada em execução: os logs dos dois serviços contêm apenas metadados
 (`request_id`, veredito, categorias, contagens, latências). Nenhum CPF, e-mail ou trecho de
@@ -464,7 +477,7 @@ pelo diagrams.net, e ficam ao lado das imagens correspondentes.
 |---|---|---|
 | ✅ **M0** | Fundação: correção do Compose, healthchecks, `.env.example`, mock do LLM | — |
 | ✅ **M1** | Contrato + fluxo de ponta a ponta com Motor de Análise heurístico | RF01, RF04, RNF01–RNF04 |
-| **M2** | Gateway completo: Regex validada, Vault, fail-mode, auditoria, testes de tabela | RF02, RF07–RF10 |
+| ✅ **M2** | Gateway completo: Regex validada, Vault com TTL e teto de entradas, fail-mode, auditoria e testes do fluxo | RF02, RF07–RF10 |
 | **M3** | NER real no Motor de Análise: Presidio pt-BR + spaCy | RF03 |
 | **M4** | Dataset + baseline sklearn + transformer + relatório de métricas | RF04–RF06 |
 | **M5** | Integração Lex AI / Prosa AI + medição de latência | RN01, RN02 |
@@ -481,11 +494,12 @@ integração de risco. O treino do modelo (M4) **não bloqueia** os marcos anter
 
 | # | Lacuna | Impacto |
 |---|---|---|
-| **P4** | **RF09 / UC05 não têm armazenamento modelado.** O C4 nível 2 não possui contêiner de persistência, mas UC05 exige que o Desenvolvedor consulte o prompt higienizado. | ✅ **resolvido** com *vault* em memória no Gateway, com TTL configurável. Limitação conhecida: volátil (perde o conteúdo em restart) e não escala horizontalmente. Registrar como tal na defesa, ou promover a cache externo em trabalho futuro. |
+| **P4** | **RF09 / UC05 não têm armazenamento modelado.** O C4 nível 2 não possui contêiner de persistência, mas UC05 exige que o Desenvolvedor consulte o prompt higienizado. | ✅ **resolvido** com *vault* em memória no Gateway, com TTL e teto de entradas (`VAULT_MAX_ENTRIES`, com descarte da mais antiga) configuráveis. Limitação conhecida: volátil (perde o conteúdo em restart) e não escala horizontalmente. Registrar como tal na defesa, ou promover a cache externo em trabalho futuro. |
 | **P5** | **RF09 / UC05 não aparecem no diagrama de sequência.** A sequência modela apenas o fluxo requisição → veredito → resposta. | O fluxo de consulta do prompt higienizado não tem modelagem comportamental. |
 | **P6** | **O ramo `[Veredito == Inseguro]` tem dois `403 Forbidden`**, e o rótulo `(Status: Inseguro)` está posicionado entre o Gateway e o Motor de Análise, sugerindo que o Motor emitiria o 403. | O 403 é resposta HTTP ao cliente (RF07) e deve ser emitido pelo Gateway; o Motor devolve veredito. Confirmar a intenção e ajustar o diagrama. |
 | **P7** | **Faltam no C4 nível 2 as respostas do Gateway para a Lex AI** (resposta final e 403). Só existe a seta `Lex AI → Gateway`. | O nível 2 fica sem o caminho de retorno; recomenda-se acrescentar as relações de resposta. |
 | **P8** | **Re-hidratação não prevista em nenhum artefato.** Como o LLM recebe texto mascarado, a resposta também não contém o dado real; reinseri-lo exigiria persistir o mapa `placeholder → valor original`, que é o ativo mais sensível do sistema. | Lacuna de escopo. Registrar como limitação declarada / trabalho futuro — ponto provável de arguição na banca. |
+| **P10** | **A rota do RF09 (`GET /v1/sanitized/{request_id}`) não autentica quem consulta.** O UC05 associa o caso de uso ao ator **Desenvolvedor**, mas qualquer cliente com acesso à porta do Gateway recupera o prompt higienizado de um `request_id` conhecido. | Decisão do M2: declarar a limitação em vez de improvisar autenticação. Mitigações já presentes: o `request_id` é um UUID v4 não enumerável, o conteúdo guardado está mascarado e a entrada expira pelo TTL. Trabalho futuro: token estático por variável de ambiente ou mTLS entre a Lex AI e o Gateway. |
 
 ### Pendências de infraestrutura
 

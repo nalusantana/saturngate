@@ -65,7 +65,7 @@ API do LLM (Software System).
 
 ## Análise das modelagens — pontos de atenção
 
-Levantamento feito sobre os quatro diagramas. As lacunas estão catalogadas como **P1–P9** no
+Levantamento feito sobre os quatro diagramas. As lacunas estão catalogadas como **P1–P10** no
 [README principal](../README.md#lacunas-e-pendências); os pontos abaixo são os de maior impacto
 nas decisões de implementação.
 
