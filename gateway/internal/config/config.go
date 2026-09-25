@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,6 +40,7 @@ type Config struct {
 	MaskStyle       MaskStyle
 	LogLevel        string
 	VaultTTL        time.Duration
+	VaultMaxEntries int
 	AnalyzerTimeout time.Duration
 	LLMTimeout      time.Duration
 	ReadTimeout     time.Duration
@@ -56,6 +58,7 @@ func Load() (Config, error) {
 		MaskStyle:       MaskStyle(strings.ToLower(env("MASK_STYLE", string(MaskGeneric)))),
 		LogLevel:        strings.ToLower(env("LOG_LEVEL", "info")),
 		VaultTTL:        envDuration("VAULT_TTL", 5*time.Minute),
+		VaultMaxEntries: envInt("VAULT_MAX_ENTRIES", 10000),
 		AnalyzerTimeout: envDuration("ANALYZER_TIMEOUT", 5*time.Second),
 		LLMTimeout:      envDuration("LLM_TIMEOUT", 60*time.Second),
 		ReadTimeout:     envDuration("HTTP_READ_TIMEOUT", 15*time.Second),
@@ -83,6 +86,9 @@ func Load() (Config, error) {
 	if cfg.VaultTTL <= 0 {
 		return cfg, fmt.Errorf("VAULT_TTL deve ser positivo")
 	}
+	if cfg.VaultMaxEntries <= 0 {
+		return cfg, fmt.Errorf("VAULT_MAX_ENTRIES deve ser positivo")
+	}
 
 	return cfg, nil
 }
@@ -107,4 +113,18 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return d
+}
+
+// envInt lê um inteiro do ambiente
+// valor ausente ou ilegível cai no padrão; o valor lido ainda passa pela validação do Load
+func envInt(key string, fallback int) int {
+	v, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(v) == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil {
+		return fallback
+	}
+	return n
 }

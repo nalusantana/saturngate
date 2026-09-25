@@ -42,7 +42,7 @@ func run() error {
 
 	masker := sanitize.New(string(cfg.MaskStyle))
 
-	v := vault.New(cfg.VaultTTL)
+	v := vault.New(cfg.VaultTTL, cfg.VaultMaxEntries)
 	defer v.Close()
 
 	analyzerClient := analyzer.NewHTTPClient(cfg.AnalyzerURL, cfg.AnalyzerTimeout)
@@ -65,6 +65,7 @@ func run() error {
 		slog.String("fail_mode", string(cfg.FailMode)),
 		slog.String("mask_style", string(cfg.MaskStyle)),
 		slog.Duration("vault_ttl", cfg.VaultTTL),
+		slog.Int("vault_max_entries", cfg.VaultMaxEntries),
 	)
 
 	errCh := make(chan error, 1)
