@@ -46,6 +46,7 @@ coverage.*
 # Dados e artefatos do Motor de Análise
 data/
 datasets/
+harness/dados/
 *.csv
 *.tsv
 *.jsonl
