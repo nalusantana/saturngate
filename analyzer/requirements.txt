@@ -5,6 +5,15 @@ uvicorn[standard]==0.34.0
 pydantic==2.10.4
 pydantic-settings==2.7.0
 
+# NER contextual (M3)
+# presidio 2.2.362 e compativel com o pydantic 2.10.4 ja usado pelo FastAPI;
+# versoes mais novas (2.2.366+) exigem pydantic >= 2.12.5.
+presidio-analyzer==2.2.362
+spacy==3.8.13
+# modelo pt-BR: nao esta no PyPI, vem do release oficial do spaCy.
+# a versao 3.8.0 e compativel com spaCy 3.8.x.
+pt-core-news-md @ https://github.com/explosion/spacy-models/releases/download/pt_core_news_md-3.8.0/pt_core_news_md-3.8.0-py3-none-any.whl
+
 # Testes
 # TestClient do FastAPI exige httpx
 pytest==8.3.4

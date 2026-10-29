@@ -86,6 +86,7 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse:
             "ner_findings_count": sum(finding.count for finding in ner_findings),
             "analyzer_latency_ms": latency_ms,
             "model_version": classification.model_version,
+            "ner_model_version": ner_engine.model_version,
         },
     )
 

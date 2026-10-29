@@ -1,10 +1,10 @@
-"""camada de NLP do Motor de Analise (M1: apenas o stub de NER)"""
+"""camada de NLP do Motor de Analise (M3: NER contextual com Presidio + spaCy)"""
 
 from app.nlp.ner import (
     DisabledNerEngine,
     NerEngine,
     NerResult,
-    PlaceholderNerEngine,
+    PresidioNerEngine,
     get_ner_engine,
 )
 
@@ -12,6 +12,6 @@ __all__ = [
     "DisabledNerEngine",
     "NerEngine",
     "NerResult",
-    "PlaceholderNerEngine",
+    "PresidioNerEngine",
     "get_ner_engine",
 ]

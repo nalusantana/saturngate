@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import router as analyze_router
 from app.classify.registry import get_classifier
-from app.config import LOGGER_NAME, get_settings
+from app.config import LOGGER_NAME, Settings, get_settings
 from app.nlp.ner import get_ner_engine
 from app.schemas import HealthResponse
 
@@ -38,6 +38,7 @@ LOG_EXTRA_KEYS: tuple[str, ...] = (
     "ner_findings_count",
     "analyzer_latency_ms",
     "model_version",
+    "ner_model_version",
     "backend",
     "error_type",
     "method",
@@ -97,9 +98,9 @@ def configure_logging(level: int = logging.INFO) -> logging.Logger:
     return logger
 
 
-def create_app() -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:
     """monta a aplicacao FastAPI. configuracao invalida falha no startup"""
-    settings = get_settings()
+    settings = settings if settings is not None else get_settings()
     logger = configure_logging(settings.log_level_value)
 
     # resolvidos no startup: backend ou NER invalidos quebram aqui, e nao na primeira requisicao
@@ -133,6 +134,7 @@ def create_app() -> FastAPI:
             backend=state.classifier.name,
             model_version=state.classifier.model_version,
             ner_enabled=bool(state.ner.enabled),
+            ner_model_version=state.ner.model_version,
         )
 
     @application.exception_handler(RequestValidationError)
@@ -187,6 +189,7 @@ def create_app() -> FastAPI:
             "event": "service_started",
             "backend": classifier.name,
             "model_version": classifier.model_version,
+            "ner_model_version": ner_engine.model_version,
         },
     )
     return application

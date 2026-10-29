@@ -106,6 +106,7 @@ def test_health_contract(client: TestClient) -> None:
         "backend": "rules",
         "model_version": "rules-0.1.0",
         "ner_enabled": False,
+        "ner_model_version": "disabled",
     }
 
 
@@ -115,6 +116,7 @@ def test_health_field_names_are_exact(client: TestClient) -> None:
         "backend",
         "model_version",
         "ner_enabled",
+        "ner_model_version",
     }
 
 

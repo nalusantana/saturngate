@@ -8,7 +8,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# camada de dependências separada para aproveitar o cache do Docker
+# camada de dependências separada para aproveitar o cache do Docker.
+# o requirements inclui o modelo spaCy pt-BR exigido pelo NER
+# o download vem do release oficial do spaCy, então o build precisa de acesso
+# ao GitHub.
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt

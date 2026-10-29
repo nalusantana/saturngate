@@ -127,3 +127,4 @@ class HealthResponse(_ContractModel):
     backend: str
     model_version: str
     ner_enabled: bool
+    ner_model_version: str
