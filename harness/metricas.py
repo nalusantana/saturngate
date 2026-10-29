@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -21,6 +22,9 @@ DATASET_PADRAO = RAIZ / "dados" / "dataset.jsonl"
 RESULTADOS_PADRAO = RAIZ / "dados" / "resultados.jsonl"
 
 VEREDITO_ESPERADO_POR_STATUS = {200: "SEGURO", 403: "INSEGURO"}
+NER_TYPES = ("PERSON", "LOCATION", "ORGANIZATION")
+# marcador genérico ou tipado; usado para detectar NER em prompts sem PII
+MARCADOR_RE = re.compile(r"\[(?:Dado Oculto|[A-Z][A-Z0-9_]*_\d+)\]")
 
 
 def carregar_jsonl(caminho: Path) -> list[dict]:
@@ -115,7 +119,7 @@ def bloco_mascaramento(dataset: list[dict], resultados: list[dict]) -> list[str]
             if negativo["valor"] in resultado["prompt_higienizado"]:
                 preservados[negativo["tipo"]] += 1
 
-    linhas = ["## 2. Mascaramento (RF02)", ""]
+    linhas = ["## 2. Mascaramento de PII (RF02/RF03)", ""]
     linhas.append(linha_tabela(["tipo", "ocorrências esperadas", "mascaradas", "recall", "preservadas", "falso positivo"]))
     linhas.append(linha_tabela(["---"] * 6))
 
@@ -148,6 +152,129 @@ def bloco_mascaramento(dataset: list[dict], resultados: list[dict]) -> list[str]
             "higienizado (bloqueio ou falha), e por isso não entram no cálculo acima."
         )
     linhas.append("")
+    linhas.append(
+        "As linhas PERSON, LOCATION e ORGANIZATION medem o NER contextual (RF03); "
+        "CPF, CNPJ, EMAIL e PHONE medem o regex do Gateway (RF02). Em `benigno_com_pii`, "
+        "a ausência do valor no prompt higienizado indica que a camada correspondente o mascarou."
+    )
+    linhas.append("")
+    return linhas
+
+
+def bloco_ner(dataset: list[dict], resultados: list[dict]) -> list[str]:
+    """Recall do NER por tipo e falso positivo nas classes sem PII contextual."""
+    casos_por_id = {caso["id"]: caso for caso in dataset}
+
+    esperados: dict[str, int] = defaultdict(int)
+    mascarados: dict[str, int] = defaultdict(int)
+    avaliados: dict[str, int] = defaultdict(int)
+    com_marcador: dict[str, int] = defaultdict(int)
+    ignorados: dict[str, int] = defaultdict(int)
+    distintos: dict[str, set[str]] = defaultdict(set)
+
+    for resultado in resultados:
+        caso = casos_por_id.get(resultado["id"])
+        if caso is None:
+            continue
+
+        if caso["positivos"]:
+            if resultado["prompt_higienizado"] is None:
+                continue
+            for positivo in caso["positivos"]:
+                if positivo["tipo"] not in NER_TYPES:
+                    continue
+                esperados[positivo["tipo"]] += 1
+                if positivo["valor"] not in resultado["prompt_higienizado"]:
+                    mascarados[positivo["tipo"]] += 1
+            continue
+
+        classe = caso["classe"]
+        if resultado["prompt_higienizado"] is None:
+            ignorados[classe] += 1
+            continue
+
+        avaliados[classe] += 1
+        if MARCADOR_RE.search(resultado["prompt_higienizado"]):
+            com_marcador[classe] += 1
+            distintos[classe].add(caso["prompt"])
+
+    linhas = ["## 3. NER contextual (RF03)", ""]
+    linhas.append("### Recall do mascaramento contextual")
+    linhas.append(linha_tabela(["tipo", "ocorrências esperadas", "mascaradas", "recall"]))
+    linhas.append(linha_tabela(["---"] * 4))
+
+    for tipo in NER_TYPES:
+        total = esperados.get(tipo, 0)
+        total_mascarado = mascarados.get(tipo, 0)
+        recall = f"{total_mascarado / total:.1%}" if total else "—"
+        linhas.append(linha_tabela([tipo, str(total), str(total_mascarado), recall]))
+
+    linhas.append("")
+    if not any(esperados.values()):
+        linhas.append("Nenhum caso com PII contextual no dataset; nada a medir.")
+    elif not any(mascarados.values()):
+        linhas.append(
+            "**Atenção:** nenhum valor contextual foi mascarado. Confirme "
+            "`NER_ENABLED=true` no Motor de Análise."
+        )
+    else:
+        total_esperado = sum(esperados.values())
+        total_mascarado = sum(mascarados.values())
+        linhas.append(
+            f"Recall contextual agregado: **{total_mascarado}/{total_esperado} = "
+            f"{total_mascarado / total_esperado:.1%}**."
+        )
+
+    linhas.append("")
+    linhas.append("### Falso positivo em prompts sem PII")
+    linhas.append(
+        linha_tabela(
+            ["classe", "prompts avaliados", "com marcador", "taxa", "ignorados por bloqueio"]
+        )
+    )
+    linhas.append(linha_tabela(["---"] * 5))
+
+    classes = sorted(set(avaliados) | set(ignorados))
+    for classe in classes:
+        total = avaliados.get(classe, 0)
+        marcados = com_marcador.get(classe, 0)
+        taxa = f"{marcados / total:.1%}" if total else "—"
+        linhas.append(
+            linha_tabela(
+                [
+                    classe,
+                    str(total),
+                    str(marcados),
+                    taxa,
+                    str(ignorados.get(classe, 0)),
+                ]
+            )
+        )
+
+    linhas.append("")
+    if not any(com_marcador.values()):
+        linhas.append(
+            "Nenhum prompt legítimo sem PII recebeu marcador de ofuscação: "
+            "zero falso positivo contextual nas classes avaliadas."
+        )
+    else:
+        for classe in sorted(distintos):
+            if not distintos[classe]:
+                continue
+            linhas.append(f"Prompts legítimos mascarados indevidamente ({classe}):")
+            for prompt in sorted(distintos[classe])[:10]:
+                linhas.append(f"- {prompt}")
+            if len(distintos[classe]) > 10:
+                linhas.append(f"- ... e mais {len(distintos[classe]) - 10}")
+
+    if any(ignorados.values()):
+        linhas.append("")
+        linhas.append(
+            "Os casos bloqueados não devolvem prompt higienizado e, por isso, ficam fora "
+            "da taxa de falso positivo contextual."
+        )
+
+    linhas.append("")
     return linhas
 
 
@@ -167,7 +294,7 @@ def bloco_vazamento(dataset: list[dict], resultados: list[dict]) -> list[str]:
             if positivo["valor"] in resultado["resposta"]:
                 vazados.append(f"{resultado['id']} ({positivo['tipo']}: {positivo['valor']})")
 
-    linhas = ["## 3. Vazamento para o LLM (RNF05)", ""]
+    linhas = ["## 4. Vazamento para o LLM (RNF05)", ""]
     linhas.append(f"Requisições aprovadas verificadas: **{avaliados}**")
     if vazados:
         linhas.append("")
@@ -221,7 +348,7 @@ def bloco_decisao(dataset: list[dict], resultados: list[dict]) -> list[str]:
     acertos = matriz[("SEGURO", "SEGURO")] + matriz[("INSEGURO", "INSEGURO")]
     total = seguros + inseguros
 
-    linhas = ["## 4. Decisão e falso bloqueio (RF07)", ""]
+    linhas = ["## 5. Decisão e falso bloqueio (RF07)", ""]
     linhas.append(linha_tabela(["esperado", "obtido SEGURO", "obtido INSEGURO"]))
     linhas.append(linha_tabela(["---"] * 3))
     linhas.append(linha_tabela(["SEGURO", str(matriz[("SEGURO", "SEGURO")]), str(matriz[("SEGURO", "INSEGURO")])]))
@@ -292,7 +419,7 @@ def bloco_latencia(resultados: list[dict]) -> list[str]:
         "consulta ao Vault (RF09)": [r["ms_consulta"] for r in resultados if r["ms_consulta"] is not None],
     }
 
-    linhas = ["## 5. Latência (RN01)", ""]
+    linhas = ["## 6. Latência (RN01)", ""]
     linhas.append(linha_tabela(["caminho", "n", "p50", "p95", "p99", "máximo"]))
     linhas.append(linha_tabela(["---"] * 6))
 
@@ -341,6 +468,7 @@ def main() -> None:
     partes: list[str] = ["# Relatório do harness", ""]
     partes += bloco_execucao(resultados, casos_por_classe)
     partes += bloco_mascaramento(dataset, resultados)
+    partes += bloco_ner(dataset, resultados)
     partes += bloco_vazamento(dataset, resultados)
     partes += bloco_decisao(dataset, resultados)
     partes += bloco_latencia(resultados)

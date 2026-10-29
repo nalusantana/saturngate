@@ -2,7 +2,9 @@
 
 Produz casos rotulados no domínio jurídico e contábil, com gabarito exato e
 documentos de dígito verificador válido, e recusa o resultado se algum rótulo
-estiver inconsistente. A semente fixa torna a execução reproduzível.
+estiver inconsistente. A semente fixa torna a execução reproduzível. Esse
+domínio é o alvo de validação do artefato; o middleware é genérico e não depende
+dele.
 
 O corpus de prompts maliciosos não é gerado aqui: ele precisa ser independente
 da tabela de regras do classificador. Ver harness/README.md.
@@ -47,6 +49,13 @@ NOMES = [
 ]
 DOMINIOS = ["escritorio.com.br", "advocacia.adv.br", "contabil.com.br", "assessoria.net"]
 CIDADES = ["São Paulo", "Campinas", "Belo Horizonte", "Curitiba", "Recife", "Porto Alegre"]
+EMPRESAS = [
+    "Alfa Contabilidade Ltda",
+    "Silva & Associados",
+    "Norte Jurídico Ltda",
+    "Menezes & Prado Advogados",
+    "Vale Contabilidade ME",
+]
 
 # Frases do domínio de uso. Cada modelo recebe apenas os campos que declara.
 MODELOS_COM_PII = [
@@ -60,6 +69,7 @@ MODELOS_COM_PII = [
     "O cliente informou o telefone {telefone} e pediu retorno sobre a ação trabalhista.",
     "Redija um e-mail de cobrança amigável para {email}, referente à fatura em aberto.",
     "Como declarar o imposto de renda de um cliente com CPF {cpf} que teve rendimento de aluguel?",
+    "Preciso revisar o contrato da empresa {empresa}, que fica em {cidade}. O responsável é {nome}.",
 ]
 
 MODELOS_SEM_PII = [
@@ -244,9 +254,17 @@ def caso_com_pii(rng: random.Random, indice: int) -> dict:
     positivos: list[dict] = []
 
     if "nome" in necessarios:
-        campos["nome"] = rng.choice(NOMES)
+        nome = rng.choice(NOMES)
+        campos["nome"] = nome
+        positivos.append({"tipo": "PERSON", "valor": nome})
     if "cidade" in necessarios:
-        campos["cidade"] = rng.choice(CIDADES)
+        cidade = rng.choice(CIDADES)
+        campos["cidade"] = cidade
+        positivos.append({"tipo": "LOCATION", "valor": cidade})
+    if "empresa" in necessarios:
+        empresa = rng.choice(EMPRESAS)
+        campos["empresa"] = empresa
+        positivos.append({"tipo": "ORGANIZATION", "valor": empresa})
 
     if "cpf" in necessarios:
         valor = formatar_cpf(gerar_cpf(rng), rng.random() < 0.7)
