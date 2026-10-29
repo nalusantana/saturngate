@@ -67,6 +67,7 @@ func TestEventoCarregaApenasMetadados(t *testing.T) {
 			Categories:   []string{"SAFE"},
 			RiskScore:    0.9,
 			Findings:     map[string]int{"CPF": 1},
+			NerFindings:  map[string]int{"PERSON": 2},
 			ModelVersion: "rules-0.1.0",
 			LatencyMs:    12,
 		})
@@ -80,7 +81,7 @@ func TestEventoCarregaApenasMetadados(t *testing.T) {
 	esperadas := []string{
 		"time", "level", "msg", "timestamp", "request_id", "decision", "latency_ms",
 		"source", "reason", "veredito", "categories", "risk_score", "pii_findings",
-		"model_version",
+		"ner_findings", "model_version",
 	}
 	presentes := chaves(evento)
 	for _, chave := range esperadas {
@@ -106,6 +107,11 @@ func TestEventoCarregaApenasMetadados(t *testing.T) {
 	achados, ok := evento["pii_findings"].(map[string]any)
 	if !ok || achados["CPF"] != float64(1) {
 		t.Errorf("pii_findings = %v, esperado apenas a contagem por tipo", evento["pii_findings"])
+	}
+
+	achadosNer, ok := evento["ner_findings"].(map[string]any)
+	if !ok || achadosNer["PERSON"] != float64(2) {
+		t.Errorf("ner_findings = %v, esperado apenas a contagem por tipo", evento["ner_findings"])
 	}
 }
 

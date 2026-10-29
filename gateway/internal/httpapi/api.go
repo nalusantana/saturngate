@@ -181,6 +181,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			Categories:   resp.CategoryIDs(),
 			RiskScore:    resp.RiskScore,
 			Findings:     findings,
+			NerFindings:  toNerFindings(resp.NerFindings),
 			ModelVersion: resp.ModelVersion,
 			LatencyMs:    time.Since(start).Milliseconds(),
 		})
@@ -215,6 +216,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		finalPrompt:  finalPrompt,
 		categories:   resp.CategoryIDs(),
 		riskScore:    resp.RiskScore,
+		nerFindings:  toNerFindings(resp.NerFindings),
 		modelVersion: resp.ModelVersion,
 	})
 }
@@ -232,6 +234,7 @@ type approvedRequest struct {
 	finalPrompt  string
 	categories   []string
 	riskScore    float64
+	nerFindings  map[string]int
 	modelVersion string
 }
 
@@ -260,13 +263,14 @@ func (s *Server) forwardApproved(w http.ResponseWriter, r *http.Request, a appro
 	llmResp, err := s.llm.Forward(ctx, out)
 	if err != nil {
 		s.audit.Log(audit.Event{
-			RequestID: a.requestID,
-			Decision:  audit.DecisionAllowed,
-			Source:    audit.SourceLLMError,
-			Reason:    "falha ao encaminhar ao LLM: " + err.Error(),
-			Veredito:  a.veredito,
-			Findings:  a.findings,
-			LatencyMs: time.Since(a.start).Milliseconds(),
+			RequestID:   a.requestID,
+			Decision:    audit.DecisionAllowed,
+			Source:      audit.SourceLLMError,
+			Reason:      "falha ao encaminhar ao LLM: " + err.Error(),
+			Veredito:    a.veredito,
+			Findings:    a.findings,
+			NerFindings: a.nerFindings,
+			LatencyMs:   time.Since(a.start).Milliseconds(),
 		})
 		s.writeError(w, http.StatusBadGateway, a.requestID, "falha ao contatar a API do LLM")
 		return
@@ -288,6 +292,7 @@ func (s *Server) forwardApproved(w http.ResponseWriter, r *http.Request, a appro
 		Categories:   a.categories,
 		RiskScore:    a.riskScore,
 		Findings:     a.findings,
+		NerFindings:  a.nerFindings,
 		ModelVersion: a.modelVersion,
 		LatencyMs:    time.Since(a.start).Milliseconds(),
 	})
@@ -391,6 +396,26 @@ func extractMessages(payload map[string]any) ([]map[string]any, error) {
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// toNerFindings converte os achados do NER para o mapa de contagens da auditoria,
+// descartando entradas vazias ou sem contagem
+func toNerFindings(findings []analyzer.NerFinding) map[string]int {
+	if len(findings) == 0 {
+		return nil
+	}
+
+	out := make(map[string]int, len(findings))
+	for _, finding := range findings {
+		if finding.EntityType == "" || finding.Count <= 0 {
+			continue
+		}
+		out[finding.EntityType] += finding.Count
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // toRegexFindings converte o mapa de contagens para a lista do contrato, na ordem canônica dos tipos de entidade

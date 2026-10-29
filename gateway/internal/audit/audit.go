@@ -6,6 +6,7 @@ package audit
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -49,6 +50,7 @@ type Event struct {
 	Categories   []string
 	RiskScore    float64
 	Findings     map[string]int
+	NerFindings  map[string]int
 	ModelVersion string
 	LatencyMs    int64
 }
@@ -60,7 +62,13 @@ type Logger struct {
 
 // new cria o logger de auditoria no nível informado
 func New(level string) *Logger {
-	handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	return NewWithWriter(level, os.Stdout)
+}
+
+// NewWithWriter cria o logger de auditoria com um destino explícito.
+// Usado pelos testes para capturar os eventos sem tocar no stdout.
+func NewWithWriter(level string, w io.Writer) *Logger {
+	handler := slog.NewJSONHandler(w, &slog.HandlerOptions{
 		Level: ParseLevel(level),
 	})
 	return &Logger{l: slog.New(handler)}
@@ -92,6 +100,9 @@ func (a *Logger) Log(e Event) {
 	}
 	if len(e.Findings) > 0 {
 		attrs = append(attrs, slog.Any("pii_findings", e.Findings))
+	}
+	if len(e.NerFindings) > 0 {
+		attrs = append(attrs, slog.Any("ner_findings", e.NerFindings))
 	}
 	if e.ModelVersion != "" {
 		attrs = append(attrs, slog.String("model_version", e.ModelVersion))
