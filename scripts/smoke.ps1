@@ -95,7 +95,7 @@ try {
 try {
     $saudeAn = Invoke-RestMethod -Uri "$AnalyzerUrl/health" -TimeoutSec 10
     Assert-Condicao "Motor de Análise responde em /health" ($saudeAn.status -eq 'ok') "recebido: $($saudeAn.status)"
-    Write-Host "          backend=$($saudeAn.backend) model_version=$($saudeAn.model_version) ner_enabled=$($saudeAn.ner_enabled)" -ForegroundColor DarkGray
+    Write-Host "          backend=$($saudeAn.backend) model_version=$($saudeAn.model_version) ner_enabled=$($saudeAn.ner_enabled) ner_model_version=$($saudeAn.ner_model_version)" -ForegroundColor DarkGray
 } catch {
     Assert-Condicao "Motor de Análise responde em /health" $false $_.Exception.Message
 }

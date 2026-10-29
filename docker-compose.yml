@@ -54,7 +54,12 @@ services:
     environment:
       PORT: "8000"
       CLASSIFIER_BACKEND: "${CLASSIFIER_BACKEND:-rules}"
-      NER_ENABLED: "${NER_ENABLED:-false}"
+      NER_ENABLED: "${NER_ENABLED:-true}"
+      NER_MODEL: "${NER_MODEL:-pt_core_news_md}"
+      NER_LANGUAGE: "${NER_LANGUAGE:-pt}"
+      NER_ENTITIES: "${NER_ENTITIES:-PERSON,LOCATION,ORGANIZATION}"
+      NER_SCORE_THRESHOLD: "${NER_SCORE_THRESHOLD:-0.35}"
+      NER_ALLOW_LIST: "${NER_ALLOW_LIST:-}"
       MASK_STYLE: "${MASK_STYLE:-generic}"
       RISK_THRESHOLD: "${RISK_THRESHOLD:-0.5}"
       LOG_LEVEL: "${LOG_LEVEL:-info}"
