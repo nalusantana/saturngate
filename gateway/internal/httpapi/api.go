@@ -239,7 +239,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		messages[contextMessage.index]["content"] = resp.ContextTextsHigienizadas[i]
 	}
 
-	// o prompt enviado ao LLM é o texto higienizado devolvido pelo notor de análise
+	// o prompt enviado ao LLM é o texto higienizado devolvido pelo motor de análise
 	finalPrompt := prompt
 	if resp.PromptHigienizado != "" {
 		finalPrompt = resp.PromptHigienizado
@@ -380,9 +380,9 @@ func (s *Server) handleGetSanitized(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// targetMessageIndex escolhe a mensagem submetida à análise profunda: a última mensagem do usuário, por ser o prompt efetivamente novo
+// targetMessageIndex escolhe a mensagem submetida à classificação: a última mensagem do usuário, por ser o prompt efetivamente novo
 // sem mensagem de usuário, usa a última mensagem textual.
-// revisar no M3, quando o mascaramento por NER entrar em operação!!!!
+// o restante do histórico não é descartado: ele segue como contexto higienizado (ver collectContextMessages e a decisão D10)
 func targetMessageIndex(messages []map[string]any) int {
 	idx := -1
 	for i := range messages {
