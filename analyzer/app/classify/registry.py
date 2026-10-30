@@ -3,7 +3,7 @@ backends disponiveis:
     rules        -> implementado no M1 (app.classify.rules)
     sklearn      -> stub do M4
     transformer  -> stub do M4
-os stubs levantam ``NotImplementedError`` na construcao e em ``score()``, demodo que um CLASSIFIER_BACKEND invalido falhe no startup em vez de produzir um
+os stubs levantam ``NotImplementedError`` na construcao e em ``score()``, de modo que um CLASSIFIER_BACKEND invalido falhe no startup em vez de produzir um
 veredito silenciosamente incorreto
 """
 
@@ -25,8 +25,8 @@ AVAILABLE_BACKENDS: tuple[str, ...] = (
 )
 
 _STUB_MESSAGE = (
-    "O backend CLASSIFIER_BACKEND={name!r} ainda nao esta implementado neste "
-    "marco (M1). Ele sera entregue no M4; use CLASSIFIER_BACKEND=rules."
+    "O backend CLASSIFIER_BACKEND={name!r} ainda nao esta implementado. "
+    "Ele sera entregue no M4; use CLASSIFIER_BACKEND=rules."
 )
 
 
