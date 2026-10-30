@@ -27,6 +27,7 @@ classificar a segurança do prompt antes de seu envio à IA.
 - [Contrato Gateway ↔ Motor de Análise](#contrato-gateway--motor-de-análise)
 - [Estrutura do repositório](#estrutura-do-repositório)
 - [Como executar](#como-executar)
+- [Avaliação (harness)](#avaliação-harness)
 - [Modelagens e documentação](#modelagens-e-documentação)
 - [Roteiro de implementação](#roteiro-de-implementação)
 - [Lacunas e pendências](#lacunas-e-pendências)
@@ -242,7 +243,7 @@ Fonte: `docs/modelagem/caso-de-uso/Casos de Uso.drawio`.
 | **D7** | LLM upstream simulado por mock local no Docker Compose. | ✅ decisão de implementação |
 | **D8** | `request_id` devolvido ao cliente no header `X-SaturnGate-Request-Id`. | ✅ necessário para RF09 / UC05 |
 | **D9** | Vocabulário do contrato espelha o das modelagens: `veredito` ∈ `{SEGURO, INSEGURO}`, campo `prompt_higienizado`. | ✅ rastreabilidade entre documentação e código |
-| **D10** | A análise profunda incide sobre a **última mensagem do usuário**; as demais mensagens saem apenas com o mascaramento por Regex. | ✅ decisão de implementação — revisar no M3, quando o NER entrar em operação |
+| **D10** | A classificação incide sobre a **última mensagem do usuário**, mas o **contexto também passa pelo NER**: todas as mensagens textuais são higienizadas antes de ir ao LLM. | ✅ **resolvido no M3** — ver nota sobre D10 |
 
 ### Nota sobre D2 — resolvida
 
@@ -270,6 +271,30 @@ Consequência para o Gateway: ele deixa de aplicar offsets de NER e passa a apen
 texto recebido. O controle de qualidade da máscara fica concentrado no Motor de Análise, o que
 torna os testes unitários de máscara (M3) responsabilidade daquele serviço.
 
+### Nota sobre D10 — resolvida no M3
+
+D10 foi tomada no M1, quando o NER ainda não existia: só a última mensagem do usuário seguia para
+análise profunda, e o histórico saía apenas com o mascaramento por Regex. Com o NER em operação,
+essa restrição deixou de se justificar — um nome próprio citado três turnos antes continuaria
+chegando cru ao LLM.
+
+O que o M3 passou a fazer:
+
+- o Gateway envia junto do prompt os textos de **contexto** (`context_texts`): todas as mensagens
+  textuais, exceto a mensagem-alvo da classificação;
+- por padrão a mensagem de **sistema** fica fora do contexto (`REDACT_SYSTEM=false`): ela é
+  instrução da aplicação cliente, não dado do usuário;
+- o Motor de Análise devolve `context_texts_higienizadas`, na mesma ordem recebida, e o Gateway
+  substitui cada mensagem pelo texto devolvido antes de encaminhar ao LLM;
+- um teto de mensagens de contexto (`CONTEXT_MAX_MESSAGES`, padrão 20) recusa a requisição em vez
+  de analisar um histórico ilimitado — falha fechada, como D6;
+- se o Motor devolver uma quantidade de textos de contexto diferente da enviada, a requisição é
+  tratada como falha de análise e cai na postura de `FAIL_MODE`.
+
+A classificação continua incidindo sobre a última mensagem do usuário: o NER é aplicado ao
+contexto, o classificador não. O vocabulário da sequência não muda; o contrato ganhou os dois
+campos de contexto, registrados na seção seguinte.
+
 ---
 
 ## Contrato Gateway ↔ Motor de Análise
@@ -277,7 +302,8 @@ torna os testes unitários de máscara (M3) responsabilidade daquele serviço.
 REST (HTTP/JSON) agora, preparado para gRPC (RNF04). Desenhado para mapeamento mecânico a
 `proto`: sem tipos ambíguos, enums como strings, campos explícitos.
 
-> Contrato fechado: o Motor de Análise devolve o texto higienizado (nota sobre D2 resolvida).
+> Contrato fechado: o Motor de Análise devolve o texto higienizado, inclusive o do contexto
+> (notas sobre D2 e D10).
 
 ```jsonc
 // POST /v1/analyze        Gateway de Segurança → Motor de Análise
@@ -285,6 +311,7 @@ REST (HTTP/JSON) agora, preparado para gRPC (RNF04). Desenhado para mapeamento m
 {
   "request_id": "6f1c9e2a-...",
   "text": "texto com PII fixa já mascarada pela camada de Regex do Gateway",
+  "context_texts": ["mensagens anteriores, também já mascaradas por Regex"],  // D10
   "regex_findings": [{ "entity_type": "CPF", "count": 1 }],
   "locale": "pt-BR"
 }
@@ -297,6 +324,7 @@ REST (HTTP/JSON) agora, preparado para gRPC (RNF04). Desenhado para mapeamento m
   "request_id": "6f1c9e2a-...",
   "veredito": "SEGURO",             // SEGURO | INSEGURO  (vocabulário da sequência)
   "prompt_higienizado": "...",      // texto final para o LLM, já mascarado
+  "context_texts_higienizadas": ["..."],  // um por contexto recebido, na mesma ordem (D10)
   "categories": [
     { "id": "PROMPT_INJECTION", "confidence": 0.94, "severity": "HIGH" }
   ],
@@ -352,29 +380,38 @@ saturngate/
 │       └── c4/
 ├── gateway/                    # Gateway de Segurança — Go (RNF02)
 │   ├── cmd/gateway/main.go
-│   ├── internal/
-│   │   ├── httpapi/            # rotas, handlers, middleware
+│   ├── internal/               # um pacote por responsabilidade, cada um com seus *_test.go
+│   │   ├── httpapi/            # rotas, handlers, montagem do contexto (D10)
 │   │   ├── sanitize/           # RF02 · Regex + validação de dígito verificador
 │   │   ├── analyzer/           # cliente REST p/ o Motor de Análise (interface p/ gRPC)
 │   │   ├── vault/              # RF09 · in-memory TTL → Redis depois
 │   │   ├── audit/              # RF10 · log estruturado sem PII
+│   │   ├── config/             # leitura e validação das variáveis de ambiente
 │   │   └── llm/                # proxy para a API do LLM
 │   └── Dockerfile
+├── analyzer/                   # Motor de Análise — Python (RNF03)
+│   ├── app/
+│   │   ├── main.py             # app FastAPI, /health e log JSON em lista branca
+│   │   ├── api/                # POST /v1/analyze
+│   │   ├── schemas.py          # contrato compatível com proto
+│   │   ├── config.py           # variáveis de ambiente e padrões
+│   │   ├── nlp/                # RF03 · Presidio + spaCy pt-BR (M3)
+│   │   └── classify/           # rules (M1) | sklearn e transformer (M4)
+│   ├── tests/                  # pytest: contrato, classificação e NER
+│   ├── training/               # a criar no M4: datasets e scripts de treino
+│   ├── requirements.txt
+│   └── Dockerfile
+├── harness/                    # avaliação do artefato (RF02, RF03, RNF05, RF07, RN01)
+│   ├── gerador.py              # dataset sintético de PII, com semente fixa
+│   ├── cliente.py              # cliente simulado que exercita o Gateway
+│   ├── metricas.py             # recall, vazamento, falso bloqueio e latência
+│   ├── dados/                  # saída gerada, não versionada
+│   └── relatorios/             # relatórios de avaliação versionados
 ├── mock-llm/                   # mock da API do LLM — biblioteca padrão do Python (D7)
 │   ├── server.py
 │   └── Dockerfile
-├── scripts/
-│   └── smoke.ps1               # verificação ponta a ponta da stack
-└── analyzer/                   # Motor de Análise — Python (RNF03)
-    ├── app/
-    │   ├── main.py
-    │   ├── api/                # POST /v1/analyze, GET /health
-    │   ├── schemas.py          # contrato compatível com proto
-    │   ├── nlp/                # RF03 · Presidio + spaCy (stub do M3)
-    │   └── classify/           # rules | sklearn | transformer
-    ├── tests/
-    ├── training/               # a criar no M4: datasets e scripts de treino
-    └── Dockerfile
+└── scripts/
+    └── smoke.ps1               # verificação ponta a ponta da stack
 ```
 
 ---
@@ -408,6 +445,9 @@ $env:PORT="9000"; python mock-llm\server.py
 cd analyzer
 python -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
+# o serviço lê apenas variáveis de ambiente (não lê .env) e o NER tem padrão
+# desligado no código: sem esta linha o M3 fica inativo neste modo de execução
+$env:NER_ENABLED="true"
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # terminal 3 — Gateway de Segurança
@@ -417,11 +457,15 @@ $env:ANALYZER_URL="http://127.0.0.1:8000"; $env:LLM_URL="http://127.0.0.1:9000"
 .\gateway.exe
 ```
 
+No modo nativo, `GET /health` do Motor de Análise informa `ner_enabled` e `ner_model_version`;
+se o modelo pt-BR não estiver instalado, a aplicação falha no startup em vez de degradar em
+silêncio.
+
 ### Verificação
 
 ```powershell
 # testes unitários do Gateway de Segurança
-cd gateway; go vet ./...; go test ./... -count=1
+cd gateway; go vet ./...; go test ./... -count=1; gofmt -l .
 
 # testes do Motor de Análise
 cd analyzer; .\venv\Scripts\python.exe -m pytest
@@ -437,19 +481,62 @@ saiu do Gateway — a garantia exigida pelo RNF05.
 | Verificação | Resultado |
 |---|---|
 | `go build ./...`, `go vet ./...` e `gofmt -l .` | ✅ sem erros e nenhum arquivo fora de formato |
-| `go test ./...` no Gateway | ✅ 78 casos nos 7 pacotes: sanitização, fluxo HTTP, Vault, configuração, auditoria e clientes |
-| `pytest` no Motor de Análise | ✅ 30 testes |
+| `go test ./...` no Gateway | ✅ 89 casos (54 funções e 35 subcasos) nos 7 pacotes: sanitização, fluxo HTTP com contexto, Vault, configuração, auditoria e clientes |
+| `pytest` no Motor de Análise | ✅ 67 testes: contrato, classificação por regras, NER contextual e contexto multi-mensagem |
 | `scripts/smoke.ps1` ponta a ponta | ✅ 16 verificações |
 
 Os testes do Gateway usam `httptest` com dublês do Motor de Análise e do LLM, então cobrem os
 ramos negativos que o script ponta a ponta não alcança: veredito inseguro sem acionar o LLM,
 Motor de Análise indisponível nas duas posturas de falha (`FAIL_MODE`), veredito fora do contrato,
-LLM inalcançável e as entradas inválidas. O detector de corrida (`go test -race`) não roda na
-cadeia de ferramentas local, por exigir cgo com gcc de 64 bits.
+LLM inalcançável, contexto de tamanho incompatível e as entradas inválidas. O detector de corrida
+(`go test -race`) não roda na cadeia de ferramentas local, por exigir cgo com gcc de 64 bits.
 
 Auditoria verificada em execução: os logs dos dois serviços contêm apenas metadados
-(`request_id`, veredito, categorias, contagens, latências). Nenhum CPF, e-mail ou trecho de
-prompt aparece na saída — é o que o RF10 exige.
+(`request_id`, veredito, categorias, contagens de Regex e de NER, latências). Nenhum CPF, e-mail,
+nome ou trecho de prompt aparece na saída — é o que o RF10 exige.
+
+---
+
+## Avaliação (harness)
+
+O `harness/` substitui a integração com a Lex AI, que passou a ser trabalho futuro: um cliente
+simulado sobre a mesma interface HTTP é reproduzível por quem avaliar o artefato, enquanto um
+sistema de terceiro não é.
+
+```powershell
+# stack em execução (Compose ou os três serviços nativos)
+
+# dataset sintético com semente fixa
+python harness/gerador.py --casos-por-classe 40 --semente 20260101
+
+# execução dos casos contra o Gateway
+python harness/cliente.py --repeticoes 3
+
+# relatório de métricas
+python harness/metricas.py --saida harness/dados/relatorio.md
+```
+
+As decisões de método e a lista de pendências estão no [`harness/README.md`](harness/README.md);
+os arquivos em `harness/dados/` são gerados e não versionados.
+
+### Resultado do M3
+
+Snapshot de 120 casos, semente `20260101`, `NER_ENABLED=true`, stack nativa — relatório completo
+em [`harness/relatorios/m3-ner.md`](harness/relatorios/m3-ner.md).
+
+| Métrica | Resultado | Requisito |
+|---|---|---|
+| Recall de PII fixa (CPF, CNPJ, e-mail, telefone) | 53/53 = 100% | RF02 |
+| Recall do NER contextual (PERSON, LOCATION, ORGANIZATION) | 33/33 = 100% | RF03 |
+| Falso positivo do NER em prompts sem PII | 0/75 = 0% | RF03 |
+| PII preservada indevidamente (falso positivo do Regex) | 0/13 ocorrências | RF02 |
+| Valor sensível que reaparece na resposta ao cliente | 0 em 115 aprovadas | RNF05 |
+| Falso bloqueio de prompt legítimo | 1/60 enunciados distintos (1,7%) | RF07 |
+| Latência p50/p95 do caminho bloqueado (só sobrecarga) | 10,7 ms / 11,0 ms | RN01 |
+
+Ressalva registrada no relatório: o dataset em uso **não contém casos INSEGURO**, então taxa de
+detecção e falso negativo não são avaliáveis com ele — dependem do corpus externo de segurança,
+que entra no M4.
 
 ---
 
@@ -478,13 +565,31 @@ pelo diagrams.net, e ficam ao lado das imagens correspondentes.
 | ✅ **M0** | Fundação: correção do Compose, healthchecks, `.env.example`, mock do LLM | — |
 | ✅ **M1** | Contrato + fluxo de ponta a ponta com Motor de Análise heurístico | RF01, RF04, RNF01–RNF04 |
 | ✅ **M2** | Gateway completo: Regex validada, Vault com TTL e teto de entradas, fail-mode, auditoria e testes do fluxo | RF02, RF07–RF10 |
-| **M3** | NER real no Motor de Análise: Presidio pt-BR + spaCy | RF03 |
-| **M4** | Dataset + baseline sklearn + transformer + relatório de métricas | RF04–RF06 |
-| **M5** | Integração Lex AI / Prosa AI + medição de latência | RN01, RN02 |
+| ✅ **M3** | NER contextual com Presidio pt-BR + spaCy, aplicado ao prompt **e ao contexto**, com harness de avaliação (recall 33/33, zero vazamento) | RF03 |
+| **M4** | Corpus externo de segurança + baseline sklearn + transformer + relatório de métricas | RF04–RF06 |
+| **M5** | Integração Lex AI / Prosa AI + medição de latência sob concorrência | RN01, RN02 |
 
 O **M1** é o ponto de alavancagem do projeto: ao final dele existe um fluxo E2E funcional com
 classificador heurístico, e todo o restante passa a ser refinamento incremental em vez de
 integração de risco. O treino do modelo (M4) **não bloqueia** os marcos anteriores.
+
+### Ponto de partida do M4
+
+O M3 deixou uma dívida explícita no classificador: as regras são boas em mascaramento, mas o
+falso bloqueio de prompt legítimo (1 em 60 enunciados distintos — "parecer sobre porte de arma de
+fogo") mostra que heurística de palavra-chave não sustenta a decisão sozinha. E, como o dataset
+atual não tem casos INSEGURO, a taxa de detecção ainda não é medida.
+
+Por isso o M4 começa pelo **corpus externo**, não pelo modelo: os casos maliciosos precisam ser
+independentes da tabela de regras, senão a avaliação mede a regra contra ela mesma. Ordem prevista:
+
+1. carregadores somente-leitura dos corpora publicados, com catálogo de proveniência (licença,
+   DOI, hash, data de acesso) e pré-teste de dígito verificador nos documentos de PII;
+2. separação treino/avaliação antes de qualquer treino;
+3. baseline `sklearn` (TF-IDF + modelo linear multirrótulo) atrás de `CLASSIFIER_BACKEND=sklearn`,
+   respeitando o contrato congelado;
+4. comparação `rules` × `sklearn` no mesmo harness, com recall por categoria e falso bloqueio;
+5. `transformer` só se o baseline não bastar.
 
 ---
 
@@ -501,11 +606,17 @@ integração de risco. O treino do modelo (M4) **não bloqueia** os marcos anter
 | **P8** | **Re-hidratação não prevista em nenhum artefato.** Como o LLM recebe texto mascarado, a resposta também não contém o dado real; reinseri-lo exigiria persistir o mapa `placeholder → valor original`, que é o ativo mais sensível do sistema. | Lacuna de escopo. Registrar como limitação declarada / trabalho futuro — ponto provável de arguição na banca. |
 | **P10** | **A rota do RF09 (`GET /v1/sanitized/{request_id}`) não autentica quem consulta.** O UC05 associa o caso de uso ao ator **Desenvolvedor**, mas qualquer cliente com acesso à porta do Gateway recupera o prompt higienizado de um `request_id` conhecido. | Decisão do M2: declarar a limitação em vez de improvisar autenticação. Mitigações já presentes: o `request_id` é um UUID v4 não enumerável, o conteúdo guardado está mascarado e a entrada expira pelo TTL. Trabalho futuro: token estático por variável de ambiente ou mTLS entre a Lex AI e o Gateway. |
 
-### Pendências de infraestrutura
+### Pendências de infraestrutura — resolvidas
+
+| # | Pendência | Situação |
+|---|---|---|
+| ✅ **P1** | O diretório `analyser/` (grafia britânica) não correspondia a `./analyzer` no `docker-compose.yml` e no `.gitignore`. | **Resolvido no M0:** o diretório é `analyzer/` e coincide com o contexto de build. |
+| ✅ **P2** | `docker-compose.yml` sem `healthcheck` nos serviços, o que fazia o Gateway receber *connection refused* no boot. | **Resolvido no M0:** cada imagem declara `HEALTHCHECK` e o Compose usa `depends_on` com `condition: service_healthy`. |
+| ✅ **P3** | `version: '3.8'` obsoleto no topo do Compose. | **Resolvido no M0:** a chave foi removida; o arquivo usa apenas `name:` e `services:`. |
+| ✅ **P9** | Sem `.env` / `.env.example`; configuração por env referenciada no Compose sem exemplo versionado. | **Resolvido no M0:** `.env.example` documenta todas as variáveis e seus padrões. |
+
+### Pendência de desempenho — aberta
 
 | # | Pendência | Impacto |
 |---|---|---|
-| **P1** | O diretório `analyser/` (grafia britânica) não corresponde a `./analyzer` no `docker-compose.yml` e no `.gitignore`. | `docker compose up` falha por contexto de build inexistente. Correção: renomear para `analyzer/`. |
-| **P2** | `docker-compose.yml` sem `healthcheck` nos serviços. | O `depends_on` simples aguarda apenas o *start* do contêiner, não a prontidão do FastAPI — o Gateway tende a receber *connection refused* no boot. |
-| **P3** | `version: '3.8'` obsoleto no topo do Compose. | Apenas aviso de depreciação nas versões atuais do Compose v2+. |
-| **P9** | Sem `.env` / `.env.example`; configuração por env já referenciada no Compose mas sem exemplo versionado. | Dificulta reprodutibilidade da execução. |
+| **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | O throughput de mascaramento contextual fica limitado a uma requisição por vez nessa etapa. Com uma única instância uvicorn o efeito é mascarado (a medição do M3 foi serial), mas **é preciso medir sob concorrência antes do M5** e decidir entre pool de analisadores, mais réplicas ou backend de NER alternativo. |

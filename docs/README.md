@@ -65,16 +65,30 @@ API do LLM (Software System).
 
 ## Análise das modelagens — pontos de atenção
 
-Levantamento feito sobre os quatro diagramas. As lacunas estão catalogadas como **P1–P10** no
-[README principal](../README.md#lacunas-e-pendências); os pontos abaixo são os de maior impacto
-nas decisões de implementação.
+Levantamento feito sobre os quatro diagramas. As lacunas estão catalogadas como **P1–P11** no
+[README principal](../README.md#lacunas-e-pendências) — **P1, P2, P3, P4 e P9 já estão resolvidas**;
+os pontos abaixo são os de maior impacto nas decisões de implementação.
 
 | Ponto | Onde | Implicação |
 |---|---|---|
-| O Motor de Análise **retorna o prompt higienizado**, não offsets | C4 nível 2 e sequência | Contradiz a decisão **D2** (ver nota no README principal). Precisa ser resolvido antes de implementar o contrato. |
+| O Motor de Análise **retorna o prompt higienizado**, não offsets | C4 nível 2 e sequência | ✅ **resolvido** — contraria a decisão D2 original; adotada a adesão às modelagens. O contrato devolve `prompt_higienizado` e `context_texts_higienizadas`; ver a nota sobre D2 no [README principal](../README.md#nota-sobre-d2--resolvida). |
 | Divisão de mascaramento entre os contêineres | C4 nível 2 | Gateway faz DLP rápido por **Regex**; Motor de Análise faz mascaramento complexo por **NER**. Ambos sob o mesmo caso de uso `UC02`. |
-| Nenhum contêiner de persistência | C4 nível 2 | `UC05` (Consultar Prompt Higienizado) não tem onde armazenar o dado — lacuna **P4**. |
+| Nenhum contêiner de persistência | C4 nível 2 | `UC05` (Consultar Prompt Higienizado) não tem onde armazenar o dado — lacuna **P4**, resolvida com *vault* em memória no Gateway. |
 | `UC05` não aparece na sequência | Diagrama de sequência | O fluxo de consulta não tem modelagem comportamental — lacuna **P5**. |
 | Dois `403 Forbidden` no ramo inseguro | Diagrama de sequência | Ambiguidade sobre quem emite o 403 — lacuna **P6**. |
-| `UC05` está associado ao **Desenvolvedor** | Caso de uso | A rota de consulta do RF09 é uma API para desenvolvedores, não um endpoint consumido pela Lex AI. |
+| `UC05` está associado ao **Desenvolvedor** | Caso de uso | A rota de consulta do RF09 é uma API para desenvolvedores, não um endpoint consumido pela Lex AI. Autenticação dessa rota é a lacuna **P10**. |
 | `UC03` **include** `UC04` | Caso de uso | O encaminhamento ao LLM é modelado como inclusão da classificação, e não como ramo condicional. Vale conferir se é intencional. |
+
+## Estado da implementação
+
+| Marco | Situação |
+|---|---|
+| M0 — fundação (Compose, healthchecks, `.env.example`, mock) | ✅ concluído |
+| M1 — contrato e fluxo de ponta a ponta | ✅ concluído |
+| M2 — Gateway completo (Regex, Vault, fail-mode, auditoria) | ✅ concluído |
+| M3 — NER contextual (Presidio + spaCy) e harness de avaliação | ✅ concluído |
+| M4 — corpus externo de segurança, baseline `sklearn` e `transformer` | próximo |
+
+As decisões **D2** e **D10** foram resolvidas na implementação e as notas correspondentes estão no
+[README principal](../README.md#decisões-de-projeto). As lacunas que dependem de revisão das
+modelagens continuam abertas: **P5**, **P6**, **P7**, **P8** e **P10**.
