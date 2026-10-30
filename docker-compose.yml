@@ -26,6 +26,8 @@ services:
       # Configurações de política — ver .env.example
       FAIL_MODE: "${FAIL_MODE:-closed}"
       MASK_STYLE: "${MASK_STYLE:-generic}"
+      REDACT_SYSTEM: "${REDACT_SYSTEM:-false}"
+      CONTEXT_MAX_MESSAGES: "${CONTEXT_MAX_MESSAGES:-20}"
       VAULT_TTL: "${VAULT_TTL:-5m}"
       VAULT_MAX_ENTRIES: "${VAULT_MAX_ENTRIES:-10000}"
       ANALYZER_TIMEOUT: "${ANALYZER_TIMEOUT:-5s}"
