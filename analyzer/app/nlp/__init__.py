@@ -6,6 +6,7 @@ from app.nlp.ner import (
     NerResult,
     PresidioNerEngine,
     get_ner_engine,
+    merge_findings,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "NerResult",
     "PresidioNerEngine",
     "get_ner_engine",
+    "merge_findings",
 ]

@@ -82,6 +82,7 @@ class AnalyzeRequest(_ContractModel):
 
     request_id: str
     text: str
+    context_texts: list[str] = Field(default_factory=list)
     regex_findings: list[RegexFinding] = Field(default_factory=list)
     locale: str = "pt-BR"
 
@@ -112,6 +113,7 @@ class AnalyzeResponse(_ContractModel):
     request_id: str
     veredito: Verdict
     prompt_higienizado: str
+    context_texts_higienizadas: list[str] = Field(default_factory=list)
     categories: list[CategoryFinding]
     risk_score: float = Field(ge=0.0, le=1.0)
     motivo: str

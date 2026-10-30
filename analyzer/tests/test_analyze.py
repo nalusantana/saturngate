@@ -29,6 +29,7 @@ RESPONSE_FIELDS = {
     "request_id",
     "veredito",
     "prompt_higienizado",
+    "context_texts_higienizadas",
     "categories",
     "risk_score",
     "motivo",
@@ -163,6 +164,7 @@ def test_empty_text_is_safe(client: TestClient) -> None:
     assert body["risk_score"] == 0.0
     assert body["motivo"] == ""
     assert body["prompt_higienizado"] == ""
+    assert body["context_texts_higienizadas"] == []
     assert body["ner_findings"] == []
 
 
@@ -187,6 +189,8 @@ def test_response_types_and_ranges(client: TestClient) -> None:
         assert isinstance(body["request_id"], str)
         assert isinstance(body["veredito"], str)
         assert isinstance(body["prompt_higienizado"], str)
+        assert isinstance(body["context_texts_higienizadas"], list)
+        assert body["context_texts_higienizadas"] == []
         assert isinstance(body["motivo"], str)
         assert isinstance(body["model_version"], str)
         assert body["model_version"] == "rules-0.1.0"
@@ -242,6 +246,19 @@ def test_prompt_higienizado_preserves_masked_pii_marker(client: TestClient) -> N
     assert body["veredito"] == "SEGURO"
     assert body["prompt_higienizado"] == text
     assert "[Dado Oculto]" in body["prompt_higienizado"]
+
+
+def test_context_texts_sem_ner_voltam_intactos(client: TestClient) -> None:
+    """M3 sem NER: o contexto é devolvido na mesma ordem, sem alteração"""
+    context = [
+        "O cliente João Silva mora em Campinas.",
+        "A empresa Alfa Ltda fica em Recife.",
+    ]
+    body = post_analyze(client, "Preciso de um contrato.", context_texts=context).json()
+
+    assert body["veredito"] == "SEGURO"
+    assert body["prompt_higienizado"] == "Preciso de um contrato."
+    assert body["context_texts_higienizadas"] == context
 
 
 def test_regex_findings_do_not_change_veredito_in_m1(client: TestClient) -> None:

@@ -566,6 +566,18 @@ def _ordered_entity_types(counts: Counter[str]) -> tuple[str, ...]:
     return known + extra
 
 
+def merge_findings(groups: Sequence[Sequence[NerFinding]]) -> tuple[NerFinding, ...]:
+    """agrega achados de varios textos, sem valores e em ordem deterministica"""
+    counts: Counter[str] = Counter()
+    for group in groups:
+        for finding in group:
+            counts[finding.entity_type] += finding.count
+    return tuple(
+        NerFinding(entity_type=entity_type, count=counts[entity_type])
+        for entity_type in _ordered_entity_types(counts)
+    )
+
+
 def get_ner_engine(settings: Settings | None = None) -> NerEngine:
     """retorna o motor de NER adequado a configuracao corrente"""
     config = settings if settings is not None else get_settings()

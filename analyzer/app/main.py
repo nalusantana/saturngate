@@ -36,6 +36,7 @@ LOG_EXTRA_KEYS: tuple[str, ...] = (
     "risk_score",
     "regex_findings_count",
     "ner_findings_count",
+    "context_texts_count",
     "analyzer_latency_ms",
     "model_version",
     "ner_model_version",

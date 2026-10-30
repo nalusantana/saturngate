@@ -458,6 +458,38 @@ def test_analyze_com_ner_devolve_higienizado_e_findings(app_com_ner) -> None:
     assert "Joao Silva" not in json.dumps(corpo, ensure_ascii=False)
 
 
+def test_analyze_com_contexto_higieniza_todas_as_mensagens(app_com_ner) -> None:
+    target = "O cliente Joao Silva mora em Campinas."
+    contexto = ["A empresa Alfa Contabilidade Ltda fica em Recife."]
+
+    with TestClient(app_com_ner) as client:
+        resposta = client.post(
+            "/v1/analyze",
+            json={
+                "request_id": REQUEST_ID,
+                "text": target,
+                "context_texts": contexto,
+                "regex_findings": [],
+                "locale": "pt-BR",
+            },
+        )
+
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+
+    assert "Joao Silva" not in corpo["prompt_higienizado"]
+    assert "Campinas" not in corpo["prompt_higienizado"]
+    assert len(corpo["context_texts_higienizadas"]) == 1
+    assert "Alfa Contabilidade Ltda" not in corpo["context_texts_higienizadas"][0]
+    assert "Recife" not in corpo["context_texts_higienizadas"][0]
+    assert "[Dado Oculto]" in corpo["context_texts_higienizadas"][0]
+
+    achados = {achado["entity_type"]: achado["count"] for achado in corpo["ner_findings"]}
+    assert achados == {"PERSON": 1, "LOCATION": 2, "ORGANIZATION": 1}
+    assert "Joao Silva" not in json.dumps(corpo, ensure_ascii=False)
+    assert "Alfa Contabilidade Ltda" not in json.dumps(corpo, ensure_ascii=False)
+
+
 def test_logs_com_ner_nao_contem_pii(app_com_ner, caplog: pytest.LogCaptureFixture) -> None:
     texto = "O cliente Joao Silva mora em Campinas."
     with caplog.at_level(logging.INFO, logger=LOGGER_NAME):

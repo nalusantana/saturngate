@@ -11,6 +11,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request, status
 
 from app.config import LOGGER_NAME, Settings
+from app.nlp.ner import merge_findings
 from app.schemas import AnalyzeRequest, AnalyzeResponse
 
 logger = logging.getLogger(f"{LOGGER_NAME}.api")
@@ -52,6 +53,9 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse:
             risk_threshold=settings.risk_threshold,
         )
         ner_result = ner_engine.redact(payload.text)
+        context_results = [
+            ner_engine.redact(context_text) for context_text in payload.context_texts
+        ]
     except Exception as exc:  # noqa: BLE001 - barreira de seguranca do servico
         # apenas o tipo do erro e registrado: a mensagem poderia conter conteudo do prompt, como nos erros de validacao que ecoam a entrada
         logger.error(
@@ -71,7 +75,13 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse:
 
     # M1: com o NER desligado, o prompt higienizado e identico ao texto recebido
     prompt_higienizado = ner_result.text
-    ner_findings = list(ner_result.findings)
+    context_texts_higienizadas = [result.text for result in context_results]
+    ner_findings = list(
+        merge_findings(
+            [ner_result.findings]
+            + [result.findings for result in context_results]
+        )
+    )
 
     logger.info(
         "analysis_completed",
@@ -84,6 +94,7 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse:
             "risk_score": classification.risk_score,
             "regex_findings_count": _total_regex_findings(payload),
             "ner_findings_count": sum(finding.count for finding in ner_findings),
+            "context_texts_count": len(payload.context_texts),
             "analyzer_latency_ms": latency_ms,
             "model_version": classification.model_version,
             "ner_model_version": ner_engine.model_version,
@@ -94,6 +105,7 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse:
         request_id=payload.request_id,
         veredito=classification.veredito,
         prompt_higienizado=prompt_higienizado,
+        context_texts_higienizadas=context_texts_higienizadas,
         categories=list(classification.categories),
         risk_score=classification.risk_score,
         motivo=classification.motivo,
