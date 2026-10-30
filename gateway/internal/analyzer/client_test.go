@@ -166,3 +166,71 @@ func TestCategoryIDsIgnoraIdentificadorVazio(t *testing.T) {
 		t.Errorf("CategoryIDs de resposta sem categorias = %v, esperado nil", vazio)
 	}
 }
+
+func TestAnalyzeEnviaEDevolveContexto(t *testing.T) {
+	var recebido map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &recebido)
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{
+			"request_id": "id-1",
+			"veredito": "SEGURO",
+			"prompt_higienizado": "target limpo",
+			"context_texts_higienizadas": ["contexto limpo"],
+			"categories": [{"id": "SAFE", "confidence": 1.0, "severity": "NONE"}],
+			"risk_score": 0.0,
+			"motivo": "",
+			"ner_findings": [],
+			"model_version": "rules-0.1.0",
+			"analyzer_latency_ms": 3
+		}`)
+	}))
+	defer srv.Close()
+
+	cliente := NewHTTPClient(srv.URL, 2*time.Second)
+	resp, err := cliente.Analyze(context.Background(), Request{
+		RequestID:    "id-1",
+		Text:         "target",
+		ContextTexts: []string{"contexto"},
+		Locale:       "pt-BR",
+	})
+	if err != nil {
+		t.Fatalf("Analyze devolveu erro: %v", err)
+	}
+
+	contextos, ok := recebido["context_texts"].([]any)
+	if !ok || len(contextos) != 1 || contextos[0] != "contexto" {
+		t.Errorf("context_texts enviado = %v", recebido["context_texts"])
+	}
+	if len(resp.ContextTextsHigienizadas) != 1 || resp.ContextTextsHigienizadas[0] != "contexto limpo" {
+		t.Errorf("context_texts_higienizadas = %v", resp.ContextTextsHigienizadas)
+	}
+}
+
+func TestAnalyzeRejeitaContextoIncompativel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{
+			"veredito": "SEGURO",
+			"context_texts_higienizadas": [],
+			"analyzer_latency_ms": 1
+		}`)
+	}))
+	defer srv.Close()
+
+	cliente := NewHTTPClient(srv.URL, 2*time.Second)
+	_, err := cliente.Analyze(context.Background(), Request{
+		RequestID:    "id-1",
+		Text:         "target",
+		ContextTexts: []string{"contexto"},
+	})
+	if err == nil {
+		t.Fatal("quantidade de contextos incompatível deveria ser recusada")
+	}
+	if !strings.Contains(err.Error(), "contexto") {
+		t.Errorf("erro = %q, esperado mencionar contexto", err.Error())
+	}
+}

@@ -93,22 +93,38 @@ func (f *llmFake) chamadas() int {
 func (f *llmFake) ultimoConteudo(t *testing.T) string {
 	t.Helper()
 
+	mensagens := f.ultimasMensagens(t)
+	if len(mensagens) == 0 {
+		t.Fatal("corpo enviado ao LLM está sem o campo messages")
+	}
+	conteudo, _ := mensagens[0]["content"].(string)
+	return conteudo
+}
+
+// ultimasMensagens devolve todas as mensagens do último corpo recebido
+func (f *llmFake) ultimasMensagens(t *testing.T) []map[string]any {
+	t.Helper()
+
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.corpos) == 0 {
 		t.Fatal("o LLM não recebeu nenhuma requisição")
 	}
 
-	messages, ok := f.corpos[len(f.corpos)-1]["messages"].([]any)
-	if !ok || len(messages) == 0 {
+	raw, ok := f.corpos[len(f.corpos)-1]["messages"].([]any)
+	if !ok || len(raw) == 0 {
 		t.Fatal("corpo enviado ao LLM está sem o campo messages")
 	}
-	primeira, ok := messages[0].(map[string]any)
-	if !ok {
-		t.Fatal("mensagem enviada ao LLM não é um objeto")
+
+	mensagens := make([]map[string]any, 0, len(raw))
+	for _, item := range raw {
+		mensagem, ok := item.(map[string]any)
+		if !ok {
+			t.Fatal("mensagem enviada ao LLM não é um objeto")
+		}
+		mensagens = append(mensagens, mensagem)
 	}
-	conteudo, _ := primeira["content"].(string)
-	return conteudo
+	return mensagens
 }
 
 type ambiente struct {
@@ -122,19 +138,21 @@ type ambiente struct {
 
 func configTeste(failMode config.FailMode) config.Config {
 	return config.Config{
-		Port:            "8080",
-		AnalyzerURL:     "http://motor.invalido",
-		LLMURL:          "http://llm.invalido",
-		LLMPath:         "/v1/chat/completions",
-		FailMode:        failMode,
-		MaskStyle:       config.MaskGeneric,
-		LogLevel:        "error",
-		VaultTTL:        time.Minute,
-		VaultMaxEntries: 100,
-		AnalyzerTimeout: time.Second,
-		LLMTimeout:      time.Second,
-		ReadTimeout:     time.Second,
-		WriteTimeout:    2 * time.Second,
+		Port:               "8080",
+		AnalyzerURL:        "http://motor.invalido",
+		LLMURL:             "http://llm.invalido",
+		LLMPath:            "/v1/chat/completions",
+		FailMode:           failMode,
+		MaskStyle:          config.MaskGeneric,
+		RedactSystem:       false,
+		ContextMaxMessages: 20,
+		LogLevel:           "error",
+		VaultTTL:           time.Minute,
+		VaultMaxEntries:    100,
+		AnalyzerTimeout:    time.Second,
+		LLMTimeout:         time.Second,
+		ReadTimeout:        time.Second,
+		WriteTimeout:       2 * time.Second,
 	}
 }
 
@@ -654,5 +672,147 @@ func TestToNerFindingsAgregaContagens(t *testing.T) {
 	}
 	if toNerFindings([]analyzer.NerFinding{{EntityType: "", Count: 1}}) != nil {
 		t.Errorf("toNerFindings sem tipo válido deveria devolver nil")
+	}
+}
+
+func corpoComMensagens(t *testing.T, mensagens []map[string]any) string {
+	t.Helper()
+
+	corpo, err := json.Marshal(map[string]any{
+		"model":    "mock-model",
+		"messages": mensagens,
+	})
+	if err != nil {
+		t.Fatalf("serializando mensagens: %v", err)
+	}
+	return string(corpo)
+}
+
+// o contexto anterior também passa pelo NER; o system fica de fora por padrão
+func TestContextoHigienizadoAntesDoLLM(t *testing.T) {
+	resp := requisicaoAprovada("")
+	resp.ContextTextsHigienizadas = []string{
+		"Meu nome é [Dado Oculto] e moro em [Dado Oculto].",
+		"Entendido.",
+	}
+	amb := montar(t, configTeste(config.FailClosed), resp, nil)
+
+	mensagens := []map[string]any{
+		{"role": "system", "content": "Instruções do sistema."},
+		{"role": "user", "content": "Meu nome é João Silva e moro em Campinas."},
+		{"role": "assistant", "content": "Entendido."},
+		{"role": "user", "content": "Meu CPF é " + cpfTeste + "."},
+	}
+	requisicao := amb.postCorpo(t, "/v1/chat/completions", corpoComMensagens(t, mensagens))
+	if requisicao.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, esperado 200", requisicao.StatusCode)
+	}
+	requisicao.Body.Close()
+
+	visto := amb.analisador.recebido()
+	if len(visto.ContextTexts) != 2 {
+		t.Fatalf("context_texts = %v, esperado duas mensagens", visto.ContextTexts)
+	}
+	if visto.ContextTexts[0] != "Meu nome é João Silva e moro em Campinas." {
+		t.Errorf("contexto 0 = %q", visto.ContextTexts[0])
+	}
+	if visto.ContextTexts[1] != "Entendido." {
+		t.Errorf("contexto 1 = %q", visto.ContextTexts[1])
+	}
+	if strings.Contains(strings.Join(visto.ContextTexts, "|"), "Instruções do sistema") {
+		t.Error("mensagem de sistema não deveria ir ao NER por padrão")
+	}
+
+	llmMensagens := amb.llm.ultimasMensagens(t)
+	if len(llmMensagens) != 4 {
+		t.Fatalf("mensagens no LLM = %d, esperado 4", len(llmMensagens))
+	}
+	if llmMensagens[0]["content"] != "Instruções do sistema." {
+		t.Errorf("system alterado no LLM: %q", llmMensagens[0]["content"])
+	}
+	if llmMensagens[1]["content"] != "Meu nome é [Dado Oculto] e moro em [Dado Oculto]." {
+		t.Errorf("contexto não substituído no LLM: %q", llmMensagens[1]["content"])
+	}
+	if llmMensagens[2]["content"] != "Entendido." {
+		t.Errorf("assistant alterado no LLM: %q", llmMensagens[2]["content"])
+	}
+	if conteudo := llmMensagens[3]["content"].(string); strings.Contains(conteudo, cpfTeste) {
+		t.Errorf("CPF do target chegou ao LLM: %q", conteudo)
+	}
+}
+
+// REDACT_SYSTEM=true inclui o prompt de sistema no contexto do NER
+func TestRedactSystemIncluiPromptDeSistema(t *testing.T) {
+	cfg := configTeste(config.FailClosed)
+	cfg.RedactSystem = true
+	resp := requisicaoAprovada("")
+	resp.ContextTextsHigienizadas = []string{"O cliente [Dado Oculto] pediu ajuda."}
+	amb := montar(t, cfg, resp, nil)
+
+	mensagens := []map[string]any{
+		{"role": "system", "content": "O cliente João Silva pediu ajuda."},
+		{"role": "user", "content": "Meu CPF é " + cpfTeste + "."},
+	}
+	requisicao := amb.postCorpo(t, "/v1/chat/completions", corpoComMensagens(t, mensagens))
+	if requisicao.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, esperado 200", requisicao.StatusCode)
+	}
+	requisicao.Body.Close()
+
+	visto := amb.analisador.recebido()
+	if len(visto.ContextTexts) != 1 || visto.ContextTexts[0] != "O cliente João Silva pediu ajuda." {
+		t.Fatalf("context_texts = %v, esperado o system", visto.ContextTexts)
+	}
+
+	llmMensagens := amb.llm.ultimasMensagens(t)
+	if llmMensagens[0]["content"] != "O cliente [Dado Oculto] pediu ajuda." {
+		t.Errorf("system não foi higienizado: %q", llmMensagens[0]["content"])
+	}
+}
+
+// acima do teto de contexto a requisição é recusada antes do motor e do LLM
+func TestContextoAcimaDoLimiteFalhaFechado(t *testing.T) {
+	cfg := configTeste(config.FailClosed)
+	cfg.ContextMaxMessages = 1
+	amb := montar(t, cfg, requisicaoAprovada(""), nil)
+
+	mensagens := []map[string]any{
+		{"role": "user", "content": "Mensagem de contexto 1."},
+		{"role": "user", "content": "Mensagem de contexto 2."},
+		{"role": "user", "content": "Mensagem alvo."},
+	}
+	requisicao := amb.postCorpo(t, "/v1/chat/completions", corpoComMensagens(t, mensagens))
+	if requisicao.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, esperado 400", requisicao.StatusCode)
+	}
+	requisicao.Body.Close()
+
+	if amb.analisador.chamadas() != 0 {
+		t.Errorf("motor consultado %d vez(es) acima do limite", amb.analisador.chamadas())
+	}
+	if amb.llm.chamadas() != 0 {
+		t.Errorf("LLM acionado %d vez(es) acima do limite", amb.llm.chamadas())
+	}
+	if !strings.Contains(amb.auditoria.String(), "context_limit") {
+		t.Errorf("auditoria sem o motivo context_limit: %s", amb.auditoria.String())
+	}
+}
+
+// resposta com quantidade de contextos diferente da enviada quebra o contrato
+func TestContextoIncompativelCaiNoFailMode(t *testing.T) {
+	amb := montar(t, configTeste(config.FailClosed), requisicaoAprovada(""), nil)
+
+	mensagens := []map[string]any{
+		{"role": "user", "content": "Mensagem de contexto."},
+		{"role": "user", "content": "Mensagem alvo."},
+	}
+	requisicao := amb.postCorpo(t, "/v1/chat/completions", corpoComMensagens(t, mensagens))
+	if requisicao.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, esperado 503", requisicao.StatusCode)
+	}
+	requisicao.Body.Close()
+
+	if amb.llm.chamadas() != 0 {
+		t.Errorf("LLM acionado %d vez(es) com contexto incompatível", amb.llm.chamadas())
 	}
 }

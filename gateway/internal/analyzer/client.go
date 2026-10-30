@@ -35,6 +35,7 @@ type RegexFinding struct {
 type Request struct {
 	RequestID     string         `json:"request_id"`
 	Text          string         `json:"text"`
+	ContextTexts  []string       `json:"context_texts,omitempty"`
 	RegexFindings []RegexFinding `json:"regex_findings"`
 	Locale        string         `json:"locale"`
 }
@@ -54,15 +55,16 @@ type NerFinding struct {
 
 // response é a resposta do Motor de Análise: veredito, prompt higienizado e metadados de auditoria
 type Response struct {
-	RequestID         string       `json:"request_id"`
-	Veredito          string       `json:"veredito"`
-	PromptHigienizado string       `json:"prompt_higienizado"`
-	Categories        []Category   `json:"categories"`
-	RiskScore         float64      `json:"risk_score"`
-	Motivo            string       `json:"motivo"`
-	NerFindings       []NerFinding `json:"ner_findings"`
-	ModelVersion      string       `json:"model_version"`
-	AnalyzerLatencyMs int64        `json:"analyzer_latency_ms"`
+	RequestID                string       `json:"request_id"`
+	Veredito                 string       `json:"veredito"`
+	PromptHigienizado        string       `json:"prompt_higienizado"`
+	ContextTextsHigienizadas []string     `json:"context_texts_higienizadas"`
+	Categories               []Category   `json:"categories"`
+	RiskScore                float64      `json:"risk_score"`
+	Motivo                   string       `json:"motivo"`
+	NerFindings              []NerFinding `json:"ner_findings"`
+	ModelVersion             string       `json:"model_version"`
+	AnalyzerLatencyMs        int64        `json:"analyzer_latency_ms"`
 }
 
 // seguro informa se o veredito libera a requisição
@@ -144,6 +146,16 @@ func (c *HTTPClient) Analyze(ctx context.Context, req Request) (Response, error)
 	// veredito desconhecido é tratado como falha: o gateway não decide por conta própria quando o contrato não foi cumprido (postura fail-closed)
 	if out.Veredito != VereditoSeguro && out.Veredito != VereditoInseguro {
 		return out, fmt.Errorf("veredito inválido recebido do Motor de Análise: %q", out.Veredito)
+	}
+
+	// o contexto é mapeado de volta pelo Gateway; quantidade divergente
+	// significa contrato quebrado e deve cair na política de falha
+	if len(out.ContextTextsHigienizadas) != len(req.ContextTexts) {
+		return out, fmt.Errorf(
+			"Motor de Análise devolveu %d textos de contexto higienizados, esperado %d",
+			len(out.ContextTextsHigienizadas),
+			len(req.ContextTexts),
+		)
 	}
 
 	return out, nil

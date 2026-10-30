@@ -10,7 +10,14 @@ import (
 func limparPoliticas(t *testing.T) {
 	t.Helper()
 
-	for _, chave := range []string{"FAIL_MODE", "MASK_STYLE", "VAULT_TTL", "VAULT_MAX_ENTRIES"} {
+	for _, chave := range []string{
+		"FAIL_MODE",
+		"MASK_STYLE",
+		"REDACT_SYSTEM",
+		"CONTEXT_MAX_MESSAGES",
+		"VAULT_TTL",
+		"VAULT_MAX_ENTRIES",
+	} {
 		t.Setenv(chave, "")
 	}
 }
@@ -35,6 +42,12 @@ func TestLoadAplicaPadroesDePolitica(t *testing.T) {
 	if cfg.VaultMaxEntries != 10000 {
 		t.Errorf("VaultMaxEntries = %d, esperado 10000", cfg.VaultMaxEntries)
 	}
+	if cfg.RedactSystem {
+		t.Errorf("RedactSystem = true, esperado false")
+	}
+	if cfg.ContextMaxMessages != 20 {
+		t.Errorf("ContextMaxMessages = %d, esperado 20", cfg.ContextMaxMessages)
+	}
 }
 
 func TestLoadLeValoresDoAmbiente(t *testing.T) {
@@ -43,6 +56,8 @@ func TestLoadLeValoresDoAmbiente(t *testing.T) {
 	t.Setenv("LLM_URL", "http://llm:9000/")
 	t.Setenv("FAIL_MODE", "OPEN")
 	t.Setenv("MASK_STYLE", "TYPED")
+	t.Setenv("REDACT_SYSTEM", "true")
+	t.Setenv("CONTEXT_MAX_MESSAGES", "5")
 	t.Setenv("VAULT_MAX_ENTRIES", "7")
 
 	cfg, err := Load()
@@ -68,6 +83,12 @@ func TestLoadLeValoresDoAmbiente(t *testing.T) {
 	if cfg.VaultMaxEntries != 7 {
 		t.Errorf("VaultMaxEntries = %d, esperado 7", cfg.VaultMaxEntries)
 	}
+	if !cfg.RedactSystem {
+		t.Errorf("RedactSystem = false, esperado true")
+	}
+	if cfg.ContextMaxMessages != 5 {
+		t.Errorf("ContextMaxMessages = %d, esperado 5", cfg.ContextMaxMessages)
+	}
 }
 
 // valor inválido em política é erro de configuração e derruba o startup
@@ -84,6 +105,8 @@ func TestLoadRejeitaPoliticasInvalidas(t *testing.T) {
 		{"vault_ttl negativo", "VAULT_TTL", "-1m", "VAULT_TTL"},
 		{"vault_max_entries zerado", "VAULT_MAX_ENTRIES", "0", "VAULT_MAX_ENTRIES"},
 		{"vault_max_entries negativo", "VAULT_MAX_ENTRIES", "-5", "VAULT_MAX_ENTRIES"},
+		{"context_max_messages zerado", "CONTEXT_MAX_MESSAGES", "0", "CONTEXT_MAX_MESSAGES"},
+		{"context_max_messages negativo", "CONTEXT_MAX_MESSAGES", "-2", "CONTEXT_MAX_MESSAGES"},
 	}
 
 	for _, caso := range casos {
@@ -107,6 +130,8 @@ func TestLoadToleraValoresIlegiveis(t *testing.T) {
 	limparPoliticas(t)
 	t.Setenv("VAULT_TTL", "cinco minutos")
 	t.Setenv("VAULT_MAX_ENTRIES", "dez mil")
+	t.Setenv("REDACT_SYSTEM", "talvez")
+	t.Setenv("CONTEXT_MAX_MESSAGES", "muitas")
 
 	cfg, err := Load()
 	if err != nil {
@@ -118,5 +143,11 @@ func TestLoadToleraValoresIlegiveis(t *testing.T) {
 	}
 	if cfg.VaultMaxEntries != 10000 {
 		t.Errorf("VaultMaxEntries = %d, esperado o padrão 10000", cfg.VaultMaxEntries)
+	}
+	if cfg.RedactSystem {
+		t.Errorf("RedactSystem = true, esperado o padrão false")
+	}
+	if cfg.ContextMaxMessages != 20 {
+		t.Errorf("ContextMaxMessages = %d, esperado o padrão 20", cfg.ContextMaxMessages)
 	}
 }

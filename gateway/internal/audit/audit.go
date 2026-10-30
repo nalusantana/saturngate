@@ -35,6 +35,8 @@ const (
 	SourceAnalyzerUnavailable = "analyzer_unavailable"
 	// SourceLLMError indica falha ao encaminhar a requisição aprovada
 	SourceLLMError = "llm_error"
+	// SourceContextLimit indica requisição barrada por excesso de contexto
+	SourceContextLimit = "context_limit"
 	// SourceVault indica consulta ao prompt higienizado
 	SourceVault = "vault"
 )

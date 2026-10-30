@@ -17,6 +17,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/nalusantana/saturngate/gateway/internal/analyzer"
@@ -130,7 +131,42 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 
 	prompt, _ := messages[targetIdx]["content"].(string)
 
-	resp, err := s.analyze(r.Context(), requestID, prompt, findings)
+	contextMessages := collectContextMessages(messages, targetIdx, s.cfg.RedactSystem)
+	if len(contextMessages) > s.cfg.ContextMaxMessages {
+		s.audit.Log(audit.Event{
+			RequestID: requestID,
+			Decision:  audit.DecisionBlocked,
+			Source:    audit.SourceContextLimit,
+			Reason: fmt.Sprintf(
+				"contexto com %d mensagens excede o limite de %d",
+				len(contextMessages),
+				s.cfg.ContextMaxMessages,
+			),
+			Findings:  findings,
+			LatencyMs: time.Since(start).Milliseconds(),
+		})
+		s.writeError(
+			w,
+			http.StatusBadRequest,
+			requestID,
+			fmt.Sprintf("contexto excede o limite de %d mensagens", s.cfg.ContextMaxMessages),
+		)
+		return
+	}
+
+	contextTexts := make([]string, len(contextMessages))
+	for i, contextMessage := range contextMessages {
+		contextTexts[i] = contextMessage.text
+	}
+
+	resp, err := s.analyze(r.Context(), requestID, prompt, findings, contextTexts)
+	if err == nil && len(resp.ContextTextsHigienizadas) != len(contextTexts) {
+		err = fmt.Errorf(
+			"Motor de Análise devolveu %d textos de contexto higienizados, esperado %d",
+			len(resp.ContextTextsHigienizadas),
+			len(contextTexts),
+		)
+	}
 	if err != nil {
 		s.log.Warn("falha na consulta ao Motor de Análise",
 			slog.String("request_id", requestID),
@@ -195,6 +231,12 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			"model_version": resp.ModelVersion,
 		})
 		return
+	}
+
+	// o contexto também volta higienizado pelo Motor de Análise; o target é
+	// substituído em seguida, mantendo o campo prompt_higienizado do contrato
+	for i, contextMessage := range contextMessages {
+		messages[contextMessage.index]["content"] = resp.ContextTextsHigienizadas[i]
 	}
 
 	// o prompt enviado ao LLM é o texto higienizado devolvido pelo notor de análise
@@ -362,14 +404,44 @@ func targetMessageIndex(messages []map[string]any) int {
 	return -1
 }
 
+// contextMessage liga um texto de contexto à posição original em messages
+type contextMessage struct {
+	index int
+	text  string
+}
+
+// collectContextMessages escolhe as mensagens que também passam pelo NER:
+// todas as textuais, exceto o target e, por padrão, a mensagem de sistema
+func collectContextMessages(messages []map[string]any, targetIdx int, redactSystem bool) []contextMessage {
+	context := make([]contextMessage, 0, len(messages))
+
+	for i, message := range messages {
+		if i == targetIdx {
+			continue
+		}
+		role, _ := message["role"].(string)
+		if role == "system" && !redactSystem {
+			continue
+		}
+		content, ok := message["content"].(string)
+		if !ok || strings.TrimSpace(content) == "" {
+			continue
+		}
+		context = append(context, contextMessage{index: i, text: content})
+	}
+
+	return context
+}
+
 // analyze consulta o Motor de Análise com o prompt já mascarado por regex
-func (s *Server) analyze(ctx context.Context, requestID, prompt string, findings map[string]int) (analyzer.Response, error) {
+func (s *Server) analyze(ctx context.Context, requestID, prompt string, findings map[string]int, contextTexts []string) (analyzer.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.AnalyzerTimeout)
 	defer cancel()
 
 	return s.analyzer.Analyze(ctx, analyzer.Request{
 		RequestID:     requestID,
 		Text:          prompt,
+		ContextTexts:  contextTexts,
 		Locale:        LocaleDefault,
 		RegexFindings: toRegexFindings(findings),
 	})
