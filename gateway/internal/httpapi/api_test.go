@@ -402,6 +402,65 @@ func TestRespostaTrazRequestIdEConsultaRecuperaOHigienizado(t *testing.T) {
 }
 
 // veredito inseguro bloqueia, devolve o motivo e não aciona o LLM
+func TestConsultaExigeChaveQuandoConfigurada(t *testing.T) {
+	cfg := configTeste(config.FailClosed)
+	cfg.VaultAPIKey = "segredo-do-vault"
+	amb := montar(t, cfg, requisicaoAprovada(""), nil)
+
+	resp := amb.chat(t, "Meu CPF é "+cpfTeste+".")
+	resp.Body.Close()
+	requestID := resp.Header.Get(HeaderRequestID)
+
+	for nome, chave := range map[string]string{"sem chave": "", "chave errada": "outra"} {
+		obtido := amb.getComChave(t, "/v1/sanitized/"+requestID, chave)
+		if obtido.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s: status = %d, esperado 401", nome, obtido.StatusCode)
+		}
+		obtido.Body.Close()
+	}
+
+	autorizada := amb.getComChave(t, "/v1/sanitized/"+requestID, "segredo-do-vault")
+	if autorizada.StatusCode != http.StatusOK {
+		t.Fatalf("com chave correta: status = %d, esperado 200", autorizada.StatusCode)
+	}
+	autorizada.Body.Close()
+
+	if !strings.Contains(amb.auditoria.String(), "consulta não autorizada") {
+		t.Errorf("a tentativa sem chave não foi auditada: %s", amb.auditoria.String())
+	}
+}
+
+func TestConsultaSemChaveConfiguradaFicaAberta(t *testing.T) {
+	amb := montar(t, configTeste(config.FailClosed), requisicaoAprovada(""), nil)
+
+	resp := amb.chat(t, "Meu CPF é "+cpfTeste+".")
+	resp.Body.Close()
+	requestID := resp.Header.Get(HeaderRequestID)
+
+	consulta := amb.get(t, "/v1/sanitized/"+requestID)
+	if consulta.StatusCode != http.StatusOK {
+		t.Fatalf("consulta = %d, esperado 200 sem VAULT_API_KEY", consulta.StatusCode)
+	}
+	consulta.Body.Close()
+}
+
+func (a *ambiente) getComChave(t *testing.T, caminho, chave string) *http.Response {
+	t.Helper()
+
+	req, err := http.NewRequest(http.MethodGet, a.srv.URL+caminho, nil)
+	if err != nil {
+		t.Fatalf("montando consulta: %v", err)
+	}
+	if chave != "" {
+		req.Header.Set(HeaderVaultAPIKey, chave)
+	}
+	resp, err := a.srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("executando consulta: %v", err)
+	}
+	return resp
+}
+
 func TestVereditoInseguroBloqueiaSemAcionarOLlm(t *testing.T) {
 	amb := montar(t, configTeste(config.FailClosed), requisicaoBloqueada(), nil)
 

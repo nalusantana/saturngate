@@ -43,7 +43,9 @@ type Config struct {
 	LogLevel           string
 	VaultTTL           time.Duration
 	VaultMaxEntries    int
-	AnalyzerTimeout    time.Duration
+	// VaultAPIKey protege a rota do RF09; vazia deixa a rota aberta
+	VaultAPIKey     string
+	AnalyzerTimeout time.Duration
 	LLMTimeout         time.Duration
 	ReadTimeout        time.Duration
 	WriteTimeout       time.Duration
@@ -63,6 +65,7 @@ func Load() (Config, error) {
 		LogLevel:           strings.ToLower(env("LOG_LEVEL", "info")),
 		VaultTTL:           envDuration("VAULT_TTL", 5*time.Minute),
 		VaultMaxEntries:    envInt("VAULT_MAX_ENTRIES", 10000),
+		VaultAPIKey:        env("VAULT_API_KEY", ""),
 		AnalyzerTimeout:    envDuration("ANALYZER_TIMEOUT", 5*time.Second),
 		LLMTimeout:         envDuration("LLM_TIMEOUT", 60*time.Second),
 		ReadTimeout:        envDuration("HTTP_READ_TIMEOUT", 15*time.Second),

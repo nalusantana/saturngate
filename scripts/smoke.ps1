@@ -148,9 +148,16 @@ if ($r2.Json) {
 # 4. consulta do prompt higienizado
 Write-Cabecalho "4. Consulta do prompt higienizado (RF09 / UC05)"
 
+# com VAULT_API_KEY definida no ambiente, a consulta exige o header
+$cabecalhoChave = @{}
+if ($env:VAULT_API_KEY) {
+    $cabecalhoChave["X-API-Key"] = $env:VAULT_API_KEY
+    Write-Host "          rota protegida por X-API-Key (VAULT_API_KEY definida)" -ForegroundColor DarkGray
+}
+
 if ($r.RequestId) {
     try {
-        $hig = Invoke-RestMethod -Uri "$GatewayUrl/v1/sanitized/$($r.RequestId)" -TimeoutSec 10
+        $hig = Invoke-RestMethod -Uri "$GatewayUrl/v1/sanitized/$($r.RequestId)" -Headers $cabecalhoChave -TimeoutSec 10
         Assert-Condicao "recupera o prompt higienizado" ([bool]$hig.prompt_higienizado)
         Assert-Condicao "o prompt recuperado não contém o CPF original" (-not $hig.prompt_higienizado.Contains($cpf)) "o Vault guardou dado sensível"
         Write-Host "          prompt higienizado: $($hig.prompt_higienizado)" -ForegroundColor DarkGray
@@ -158,8 +165,13 @@ if ($r.RequestId) {
         Assert-Condicao "recupera o prompt higienizado" $false $_.Exception.Message
     }
 
-    $inexistente = Invoke-WebRequest -Uri "$GatewayUrl/v1/sanitized/00000000-0000-4000-8000-000000000000" -SkipHttpErrorCheck
+    $inexistente = Invoke-WebRequest -Uri "$GatewayUrl/v1/sanitized/00000000-0000-4000-8000-000000000000" -Headers $cabecalhoChave -SkipHttpErrorCheck
     Assert-Condicao "responde 404 para request_id desconhecido" ([int]$inexistente.StatusCode -eq 404) "recebido: $($inexistente.StatusCode)"
+
+    if ($env:VAULT_API_KEY) {
+        $semChave = Invoke-WebRequest -Uri "$GatewayUrl/v1/sanitized/$($r.RequestId)" -SkipHttpErrorCheck
+        Assert-Condicao "recusa consulta sem a chave" ([int]$semChave.StatusCode -eq 401) "recebido: $($semChave.StatusCode)"
+    }
 }
 
 # 5. entradas inválidas

@@ -11,6 +11,7 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,9 @@ import (
 const (
 	// HeaderRequestID correlaciona a requisição com a consulta
 	HeaderRequestID = "X-SaturnGate-Request-Id"
+
+	// HeaderVaultAPIKey autentica a consulta do RF09 quando VAULT_API_KEY está definida
+	HeaderVaultAPIKey = "X-API-Key"
 
 	// LocaleDefault é o idioma informado ao Motor de Análise
 	LocaleDefault = "pt-BR"
@@ -349,6 +353,18 @@ func (s *Server) handleGetSanitized(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.autorizado(r) {
+		s.audit.Log(audit.Event{
+			RequestID: requestID,
+			Decision:  audit.DecisionBlocked,
+			Source:    audit.SourceVault,
+			Reason:    "consulta não autorizada",
+			LatencyMs: time.Since(start).Milliseconds(),
+		})
+		s.writeError(w, http.StatusUnauthorized, requestID, "consulta não autorizada: informe "+HeaderVaultAPIKey)
+		return
+	}
+
 	entry, ok := s.vault.Get(requestID)
 
 	reason := "prompt higienizado recuperado"
@@ -378,6 +394,15 @@ func (s *Server) handleGetSanitized(w http.ResponseWriter, r *http.Request) {
 		"model_version":      entry.ModelVersion,
 		"created_at":         entry.CreatedAt.Format(time.RFC3339),
 	})
+}
+
+// autorizado confere a chave da rota do RF09; sem VAULT_API_KEY a rota fica aberta
+func (s *Server) autorizado(r *http.Request) bool {
+	if s.cfg.VaultAPIKey == "" {
+		return true
+	}
+	recebida := r.Header.Get(HeaderVaultAPIKey)
+	return subtle.ConstantTimeCompare([]byte(recebida), []byte(s.cfg.VaultAPIKey)) == 1
 }
 
 // targetMessageIndex escolhe a mensagem submetida à classificação: a última mensagem do usuário, por ser o prompt efetivamente novo

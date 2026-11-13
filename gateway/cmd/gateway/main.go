@@ -66,6 +66,7 @@ func run() error {
 		slog.String("mask_style", string(cfg.MaskStyle)),
 		slog.Duration("vault_ttl", cfg.VaultTTL),
 		slog.Int("vault_max_entries", cfg.VaultMaxEntries),
+		slog.Bool("vault_protegido", cfg.VaultAPIKey != ""),
 	)
 
 	errCh := make(chan error, 1)
