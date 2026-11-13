@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gateway:
+    name: gateway (go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gateway/go.mod
+          cache: false
+
+      - name: build
+        run: go build ./...
+
+      - name: vet
+        run: go vet ./...
+
+      - name: gofmt
+        run: |
+          fora=$(gofmt -l .)
+          if [ -n "$fora" ]; then
+            echo "arquivos fora do gofmt:"; echo "$fora"; exit 1
+          fi
+
+      - name: testes
+        run: go test ./... -count=1
+
+  analyzer:
+    name: motor de analise (python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: analyzer/requirements.txt
+
+      - name: dependencias
+        run: python -m pip install --upgrade pip && python -m pip install -r analyzer/requirements.txt
+
+      - name: testes
+        working-directory: analyzer
+        run: python -m pytest -q
+
+  harness:
+    name: harness (python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-harness.txt
+            analyzer/requirements.txt
+
+      - name: dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-harness.txt pytest==8.3.4
+
+      - name: testes
+        run: python -m pytest harness/tests -q
