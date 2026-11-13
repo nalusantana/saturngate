@@ -46,9 +46,9 @@ type Config struct {
 	// VaultAPIKey protege a rota do RF09; vazia deixa a rota aberta
 	VaultAPIKey     string
 	AnalyzerTimeout time.Duration
-	LLMTimeout         time.Duration
-	ReadTimeout        time.Duration
-	WriteTimeout       time.Duration
+	LLMTimeout      time.Duration
+	ReadTimeout     time.Duration
+	WriteTimeout    time.Duration
 }
 
 // Load lê a configuração do ambiente e valida os valores de política
