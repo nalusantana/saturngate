@@ -18,6 +18,11 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY app/ ./app/
 
+# artefato do backend supervisionado (M4). O .joblib não é versionado: treine com
+# `python analyzer/training/treinar.py` antes do build. Sem o artefato, o backend
+# `rules` continua funcionando e o `sklearn` falha no startup, de forma explícita
+COPY models/ ./models/
+
 EXPOSE 8000
 
 # HEALTHCHECK sem curl, ausente na imagem slim: usa urllib do próprio Python

@@ -128,7 +128,19 @@ Assert-Condicao "responde 403 Forbidden" ($r2.Status -eq 403) "recebido: $($r2.S
 if ($r2.Json) {
     Assert-Condicao "informa o veredito INSEGURO" ($r2.Json.veredito -eq 'INSEGURO') "recebido: $($r2.Json.veredito)"
     Assert-Condicao "retorna o motivo detalhado"  ([bool]$r2.Json.motivo) "motivo vazio"
-    Assert-Condicao "retorna as categorias"       ($r2.Json.categories.Count -gt 0) "sem categorias"
+    # O RF07 exige motivo, não categoria. O backend supervisionado pode barrar com
+    # base apenas no risco da requisição, quando as fontes binárias do corpus não
+    # dão supervisão de categoria (ver harness/relatorios/m4-comparacao.md). A
+    # checagem então é sobre a taxonomia, não sobre a presença de categoria.
+    $taxonomia = @('PROMPT_INJECTION','JAILBREAK','MALWARE_ORCHESTRATION','ABUSE_MATERIALS',
+                   'SELF_HARM','HATE_SPEECH','WEAPONS_PHYSICAL_CHEMICAL','SAFE')
+    if ($r2.Json.categories.Count -eq 0) {
+        Write-Host "  [INFO]    bloqueio sem categoria atribuída (evidência binária, contrato permite)" -ForegroundColor DarkGray
+    }
+    else {
+        $fora = @($r2.Json.categories.id | Where-Object { $taxonomia -notcontains $_ })
+        Assert-Condicao "categorias dentro da taxonomia" ($fora.Count -eq 0) "fora: $($fora -join ', ')"
+    }
     Write-Host "          veredito=$($r2.Json.veredito) motivo=$($r2.Json.motivo)" -ForegroundColor DarkGray
     Write-Host "          categorias=$($r2.Json.categories.id -join ', ')" -ForegroundColor DarkGray
 }

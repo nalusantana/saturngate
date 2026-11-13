@@ -1,15 +1,9 @@
-"""selecao do backend de classificacao pela variavel CLASSIFIER_BACKEND
-backends disponiveis:
-    rules        -> implementado no M1 (app.classify.rules)
-    sklearn      -> stub do M4
-    transformer  -> stub do M4
-os stubs levantam ``NotImplementedError`` na construcao e em ``score()``, de modo que um CLASSIFIER_BACKEND invalido falhe no startup em vez de produzir um
-veredito silenciosamente incorreto
-"""
+"""selecao do backend de classificacao por CLASSIFIER_BACKEND."""
 
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from app.classify.base import Classifier
 from app.classify.rules import RulesClassifier
@@ -26,26 +20,11 @@ AVAILABLE_BACKENDS: tuple[str, ...] = (
 
 _STUB_MESSAGE = (
     "O backend CLASSIFIER_BACKEND={name!r} ainda nao esta implementado. "
-    "Ele sera entregue no M4; use CLASSIFIER_BACKEND=rules."
+    "Ele sera entregue no M4.5; use CLASSIFIER_BACKEND=rules ou sklearn."
 )
 
 
-class SklearnClassifier(Classifier):
-    """stub do M4: classificador supervisionado com scikit-learn"""
-
-    name = BACKEND_SKLEARN
-    model_version = "sklearn-0.0.0"
-
-    def __init__(self) -> None:
-        raise NotImplementedError(_STUB_MESSAGE.format(name=BACKEND_SKLEARN))
-
-    def score(self, text, regex_findings=(), locale="pt-BR"):  # pragma: no cover - stub
-        raise NotImplementedError(_STUB_MESSAGE.format(name=BACKEND_SKLEARN))
-
-
 class TransformerClassifier(Classifier):
-    """stub do M4: classificador neural com transformers"""
-
     name = BACKEND_TRANSFORMER
     model_version = "transformer-0.0.0"
 
@@ -56,33 +35,30 @@ class TransformerClassifier(Classifier):
         raise NotImplementedError(_STUB_MESSAGE.format(name=BACKEND_TRANSFORMER))
 
 
-_BACKEND_FACTORIES: dict[str, type[Classifier]] = {
-    BACKEND_RULES: RulesClassifier,
-    BACKEND_SKLEARN: SklearnClassifier,
-    BACKEND_TRANSFORMER: TransformerClassifier,
-}
-
-
-def build_classifier(backend: str) -> Classifier:
-    """instancia o backend pedido, nome desconhecido levanta ``ValueError``"""
+def build_classifier(backend: str, model_path: str | Path | None = None) -> Classifier:
     key = (backend or "").strip().lower()
-    concrete = _BACKEND_FACTORIES.get(key)
-    if concrete is None:
-        raise ValueError(
-            f"CLASSIFIER_BACKEND invalido: {backend!r}. "
-            f"Valores aceitos: {', '.join(AVAILABLE_BACKENDS)}."
-        )
-    return concrete()
+    if key == BACKEND_RULES:
+        return RulesClassifier()
+    if key == BACKEND_SKLEARN:
+        # import tardio: o backend rules nao carrega sklearn
+        from app.classify.sklearn_backend import SklearnClassifier
+
+        return SklearnClassifier(model_path) if model_path else SklearnClassifier()
+    if key == BACKEND_TRANSFORMER:
+        return TransformerClassifier()
+
+    raise ValueError(
+        f"CLASSIFIER_BACKEND invalido: {backend!r}. "
+        f"Valores aceitos: {', '.join(AVAILABLE_BACKENDS)}."
+    )
 
 
 @lru_cache(maxsize=8)
-def get_classifier(backend: str = BACKEND_RULES) -> Classifier:
-    """instancia unica, cacheada, do backend ativo"""
-    return build_classifier(backend)
+def get_classifier(backend: str = BACKEND_RULES, model_path: str | None = None) -> Classifier:
+    return build_classifier(backend, model_path)
 
 
 def reset_classifier_cache() -> None:
-    """limpa o cache de backends, usado pelos testes"""
     get_classifier.cache_clear()
 
 
@@ -92,7 +68,6 @@ __all__ = [
     "BACKEND_SKLEARN",
     "BACKEND_TRANSFORMER",
     "RulesClassifier",
-    "SklearnClassifier",
     "TransformerClassifier",
     "build_classifier",
     "get_classifier",

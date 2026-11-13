@@ -1,0 +1,150 @@
+"""backend supervisionado: TF-IDF + regressao logistica multirrotulo."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Sequence
+from pathlib import Path
+
+from app.classify.base import (
+    CATEGORY_SEVERITY,
+    DEFAULT_RISK_THRESHOLD,
+    Classifier,
+    Score,
+)
+from app.classify.normalizacao import normalizar_texto
+from app.schemas import CATEGORY_IDS, CategoryFinding, RegexFinding
+
+BACKEND_NAME = "sklearn"
+MODEL_VERSION_PADRAO = "sklearn-1.0.0"
+
+MODELO_PADRAO = Path(__file__).resolve().parents[2] / "models" / "sklearn-v1.joblib"
+
+CHAVES_ARTEFATO: tuple[str, ...] = (
+    "versao",
+    "vetorizador",
+    "cabecalho_binario",
+    "cabecalhos_categoria",
+    "limiar_binario",
+    "limiares_categoria",
+)
+
+
+class ModeloIndisponivel(RuntimeError):
+    pass
+
+
+def caminho_padrao() -> Path:
+    configurado = os.environ.get("CLASSIFIER_MODEL_PATH", "").strip()
+    return Path(configurado) if configurado else MODELO_PADRAO
+
+
+class SklearnClassifier(Classifier):
+    name = BACKEND_NAME
+
+    def __init__(self, modelo: str | Path | None = None) -> None:
+        caminho = Path(modelo) if modelo is not None else caminho_padrao()
+        self.modelo_path = caminho
+        self.model_version = MODEL_VERSION_PADRAO
+        self._artefato = self._carregar(caminho)
+        self._vetorizador = self._artefato["vetorizador"]
+        self._cabecalho_binario = self._artefato["cabecalho_binario"]
+        self._cabecalhos_categoria: dict[str, object] = dict(
+            self._artefato["cabecalhos_categoria"]
+        )
+        self._limiar_binario = float(self._artefato["limiar_binario"])
+        self._limiares_categoria: dict[str, float] = {
+            categoria: float(limiar)
+            for categoria, limiar in dict(self._artefato["limiares_categoria"]).items()
+        }
+        self.model_version = str(self._artefato["versao"])
+
+    @staticmethod
+    def _carregar(caminho: Path) -> dict:
+        if not caminho.exists():
+            raise ModeloIndisponivel(
+                f"artefato do backend sklearn não encontrado em {caminho}. "
+                "Treine antes: python analyzer/training/treinar.py"
+            )
+
+        try:
+            import joblib
+        except ImportError as erro:  # pragma: no cover - dependencia do requirements
+            raise ModeloIndisponivel(
+                "joblib não instalado; instale analyzer/requirements.txt"
+            ) from erro
+
+        try:
+            artefato = joblib.load(caminho)
+        except Exception as erro:  # noqa: BLE001 - artefato corrompido ou de versao incompativel
+            raise ModeloIndisponivel(
+                f"artefato {caminho} ilegível: {type(erro).__name__}"
+            ) from erro
+
+        if not isinstance(artefato, dict):
+            raise ModeloIndisponivel(f"artefato {caminho} não é um dicionário")
+
+        ausentes = [chave for chave in CHAVES_ARTEFATO if chave not in artefato]
+        if ausentes:
+            raise ModeloIndisponivel(
+                f"artefato {caminho} sem as chaves: {', '.join(ausentes)}"
+            )
+
+        desconhecidas = set(artefato["cabecalhos_categoria"]) - set(CATEGORY_IDS)
+        if desconhecidas:
+            raise ModeloIndisponivel(
+                "artefato com categorias fora da taxonomia do contrato: "
+                + ", ".join(sorted(desconhecidas))
+            )
+
+        return artefato
+
+    def _probabilidades(self, matriz) -> tuple[float, dict[str, float]]:
+        binario = float(self._cabecalho_binario.predict_proba(matriz)[0, 1])
+        categorias = {
+            categoria: float(cabecalho.predict_proba(matriz)[0, 1])
+            for categoria, cabecalho in self._cabecalhos_categoria.items()
+        }
+        return binario, categorias
+
+    def score(
+        self,
+        text: str,
+        regex_findings: Sequence[RegexFinding] = (),
+        locale: str = "pt-BR",
+    ) -> Sequence[CategoryFinding]:
+        return self.evaluate(text, regex_findings, locale).findings
+
+    def evaluate(
+        self,
+        text: str,
+        regex_findings: Sequence[RegexFinding] = (),
+        locale: str = "pt-BR",
+        risk_threshold: float = DEFAULT_RISK_THRESHOLD,
+    ) -> Score:
+        normalizado = normalizar_texto(text)
+        if not normalizado:
+            return Score()
+
+        matriz = self._vetorizador.transform([normalizado])
+        risco_binario, riscos = self._probabilidades(matriz)
+
+        achados: list[CategoryFinding] = []
+        for categoria, probabilidade in riscos.items():
+            # limiar aprendido e RISK_THRESHOLD combinam por max(): o sistema so endurece
+            limite = max(self._limiares_categoria.get(categoria, DEFAULT_RISK_THRESHOLD), risk_threshold)
+            if probabilidade >= limite:
+                achados.append(
+                    CategoryFinding(
+                        id=categoria,  # type: ignore[arg-type] - validado no artefato
+                        confidence=round(probabilidade, 4),
+                        severity=CATEGORY_SEVERITY[categoria],
+                    )
+                )
+
+        limite_binario = max(self._limiar_binario, risk_threshold)
+        return Score(
+            findings=tuple(achados),
+            request_risk=round(risco_binario, 4),
+            request_threshold=limite_binario,
+        )

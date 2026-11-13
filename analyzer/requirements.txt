@@ -14,6 +14,11 @@ spacy==3.8.13
 # a versao 3.8.0 e compativel com spaCy 3.8.x.
 pt-core-news-md @ https://github.com/explosion/spacy-models/releases/download/pt_core_news_md-3.8.0/pt_core_news_md-3.8.0-py3-none-any.whl
 
+# Classificacao supervisionada (M4): so e carregada quando CLASSIFIER_BACKEND=sklearn
+# as versoes exatas usadas no treino ficam no manifesto analyzer/models/sklearn-v1.json
+scikit-learn==1.5.2
+joblib==1.4.2
+
 # Testes
 # TestClient do FastAPI exige httpx
 pytest==8.3.4

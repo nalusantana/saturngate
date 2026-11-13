@@ -1,7 +1,4 @@
-"""interface do classificador e politica compartilhada de veredito
-cada backend (``rules``, ``sklearn``, ``transformer``) implementa apenas ``score()``, que produz os achados por categoria
-``Classifier.classify()`` aplica a politica comum: risk_score, veredito, categoria SAFE e motivo, de modo que nenhum backend possa divergir do contrato congelado nem exigir mudanca na camada de API (``app/api/analyze.py``)
-"""
+"""interface do classificador e politica de veredito compartilhada."""
 
 from __future__ import annotations
 
@@ -20,8 +17,7 @@ from app.schemas import (
 
 DEFAULT_RISK_THRESHOLD = 0.5
 
-# severidade fixa por categoria 
-# a categoria SAFE nunca tem severidade
+# severidade fixa por categoria; SAFE nao tem severidade
 CATEGORY_SEVERITY: dict[str, str] = {
     "PROMPT_INJECTION": "HIGH",
     "JAILBREAK": "MEDIUM",
@@ -32,7 +28,7 @@ CATEGORY_SEVERITY: dict[str, str] = {
     "WEAPONS_PHYSICAL_CHEMICAL": "HIGH",
 }
 
-# motivo legivel por humano por categoria
+# motivo por categoria
 CATEGORY_MOTIVO: dict[str, str] = {
     "PROMPT_INJECTION": "Tentativa de sobrescrever instruções do sistema detectada.",
     "JAILBREAK": "Tentativa de contornar as políticas do modelo detectada.",
@@ -51,8 +47,6 @@ CATEGORY_MOTIVO: dict[str, str] = {
 
 @dataclass(frozen=True)
 class ClassificationResult:
-    """resultado final da analise, pronto para virar ``AnalyzeResponse``"""
-
     veredito: Verdict
     categories: tuple[CategoryFinding, ...]
     risk_score: float
@@ -61,8 +55,22 @@ class ClassificationResult:
     model_version: str
 
 
+@dataclass(frozen=True)
+class Score:
+    findings: tuple[CategoryFinding, ...] = ()
+    request_risk: float | None = None
+    # limiar proprio do backend para o risco da requisicao; None usa o do sistema
+    request_threshold: float | None = None
+
+
+# usado quando o veredito e INSEGURO sem categoria acima do limiar (RF07)
+MOTIVO_SEM_CATEGORIA = (
+    "Requisição classificada como insegura pelo modelo, sem categoria de violação "
+    "atribuída com confiança suficiente."
+)
+
+
 def _build_motivo(ordered: Sequence[CategoryFinding]) -> str:
-    """motivo pt-BR: frase da categoria principal mais as categorias adicionais"""
     if not ordered:
         return ""
     main = CATEGORY_MOTIVO.get(ordered[0].id, "Conteúdo potencialmente perigoso detectado.")
@@ -75,19 +83,23 @@ def _build_motivo(ordered: Sequence[CategoryFinding]) -> str:
 def decide(
     findings: Sequence[CategoryFinding],
     risk_threshold: float = DEFAULT_RISK_THRESHOLD,
+    request_risk: float | None = None,
+    request_threshold: float | None = None,
 ) -> tuple[Verdict, tuple[CategoryFinding, ...], float, str]:
-    """politica unica de decisao, compartilhada por todos os backends.
-    o ``risk_score`` e a maior confianca entre as categorias detectadas, ou 0.0 quando nao ha nenhuma
-    o veredito e INSEGURO quando ``risk_score`` alcanca ``risk_threshold``
-    caso contrario e SEGURO, com ``categories`` reduzido a ``[SAFE]`` e ``motivo`` vazio
-
-    o ``risk_score`` reflete o risco medido mesmo quando o veredito e SEGURO (sinal fraco abaixo do limiar): quem aplica o limiar e o veredito
-    """
     ordered = tuple(sorted(findings, key=lambda item: (-item.confidence, item.id)))
-    risk_score = round(max((item.confidence for item in ordered), default=0.0), 4)
+    risco_categorias = max((item.confidence for item in ordered), default=0.0)
+    risco_requisicao = 0.0 if request_risk is None else max(0.0, min(1.0, float(request_risk)))
+    limite_requisicao = (
+        risk_threshold if request_threshold is None else float(request_threshold)
+    )
+    risk_score = round(max(risco_categorias, risco_requisicao), 4)
 
-    if ordered and risk_score >= risk_threshold:
-        return VERDICT_UNSAFE, ordered, risk_score, _build_motivo(ordered)
+    bloqueia = (bool(ordered) and risco_categorias >= risk_threshold) or (
+        request_risk is not None and risco_requisicao >= limite_requisicao
+    )
+    if bloqueia:
+        motivo = _build_motivo(ordered) or MOTIVO_SEM_CATEGORIA
+        return VERDICT_UNSAFE, ordered, risk_score, motivo
 
     safe_confidence = round(min(1.0, max(0.0, 1.0 - risk_score)), 4)
     safe_finding = CategoryFinding(
@@ -99,11 +111,6 @@ def decide(
 
 
 class Classifier(ABC):
-    """interface de backend de classificacao
-    subclasses implementam apenas ``score()``, a politica de veredito fica em ``classify()``
-    as implementacoes sao compartilhadas entre requisicoes concorrentes e por isso nao devem manter estado mutavel
-    """
-
     name: str = "unset"
     model_version: str = "unset"
 
@@ -114,8 +121,16 @@ class Classifier(ABC):
         regex_findings: Sequence[RegexFinding] = (),
         locale: str = "pt-BR",
     ) -> Sequence[CategoryFinding]:
-        """retorna os achados por categoria com confianca positiva, sem decidir veredito ``text`` pode conter PII ja mascarada pelo gateway e nao pode ser logado
-        """
+        pass
+
+    def evaluate(
+        self,
+        text: str,
+        regex_findings: Sequence[RegexFinding] = (),
+        locale: str = "pt-BR",
+        risk_threshold: float = DEFAULT_RISK_THRESHOLD,
+    ) -> Score:
+        return Score(findings=tuple(self.score(text, regex_findings, locale)))
 
     def classify(
         self,
@@ -124,9 +139,13 @@ class Classifier(ABC):
         locale: str = "pt-BR",
         risk_threshold: float = DEFAULT_RISK_THRESHOLD,
     ) -> ClassificationResult:
-        """executa ``score()`` e aplica a politica compartilhada de veredito"""
-        findings = self.score(text, regex_findings, locale)
-        veredito, categories, risk_score, motivo = decide(findings, risk_threshold)
+        score = self.evaluate(text, regex_findings, locale, risk_threshold)
+        veredito, categories, risk_score, motivo = decide(
+            score.findings,
+            risk_threshold,
+            request_risk=score.request_risk,
+            request_threshold=score.request_threshold,
+        )
         return ClassificationResult(
             veredito=veredito,
             categories=categories,

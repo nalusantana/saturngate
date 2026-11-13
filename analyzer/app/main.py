@@ -1,9 +1,4 @@
-"""aplicação FastAPI do Motor de Análise.
-
-monta a aplicação (``create_app``), publica ``GET /health``, consumido pelo HEALTHCHECK do docker e pelo gateway, e configura o log estruturado em JSON no stdout
-o log é filtrado por lista branca de campos, de modo que o texto do prompt não é serializado.
-o serviço não decide política de negócio, executa o backend de classificação selecionado e devolve o contrato congelado do M1
-"""
+"""app FastAPI, /health e log JSON em lista branca."""
 
 from __future__ import annotations
 
@@ -25,8 +20,7 @@ from app.schemas import HealthResponse
 SERVICE_NAME = "saturngate-analyzer"
 SERVICE_VERSION = "0.1.0"
 
-# campos extras que podem aparecer no log
-# qualquer campo fora desta lista nao e serializado, nem por acidente
+# whitelist do log: nada fora daqui e serializado
 LOG_EXTRA_KEYS: tuple[str, ...] = (
     "event",
     "request_id",
@@ -49,11 +43,6 @@ LOG_EXTRA_KEYS: tuple[str, ...] = (
 
 
 class JsonLogFormatter(logging.Formatter):
-    """formatter JSON minimo sobre o modulo ``logging`` padrao
-    serializa apenas a mensagem, que é sempre um identificador de evento, nunca texto de usuario, e os campos da lista branca
-    tracebacks sao reduzidos ao nome da classe da excecao
-    """
-
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, object] = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
@@ -74,7 +63,6 @@ class JsonLogFormatter(logging.Formatter):
 
 
 def configure_logging(level: int = logging.INFO) -> logging.Logger:
-    """configura o logger do servico com saida JSON no stdout, uma unica vez"""
     logger = logging.getLogger(LOGGER_NAME)
     logger.setLevel(level)
 
@@ -93,19 +81,20 @@ def configure_logging(level: int = logging.INFO) -> logging.Logger:
         logger.addHandler(handler)
 
     handler.setLevel(level)
-    # propagacao para o root apenas para que ferramentas externas (pytest, coletores) observem os eventos 
-    # nenhum handler e adicionado ao root, o que evitaria linhas duplicadas
+    # propaga para o root; nenhum handler no root, para nao duplicar linha
     logger.propagate = True
     return logger
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """monta a aplicacao FastAPI. configuracao invalida falha no startup"""
     settings = settings if settings is not None else get_settings()
     logger = configure_logging(settings.log_level_value)
 
     # resolvidos no startup: backend ou NER invalidos quebram aqui, e nao na primeira requisicao
-    classifier = get_classifier(settings.classifier_backend)
+    classifier = get_classifier(
+        settings.classifier_backend,
+        settings.classifier_model_path or None,
+    )
     ner_engine = get_ner_engine(settings)
 
     application = FastAPI(
@@ -142,10 +131,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_error_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        """422 sem eco da entrada
-        o handler padrao do FastAPI devolve o valor recebido no campo ``input``, o que propagaria o texto do prompt em respostas de erro
-        aqui ficam apenas ``loc``, ``msg`` e ``type``
-        """
         safe_errors = [
             {
                 "loc": [str(part) for part in error.get("loc", ())],
@@ -168,7 +153,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.exception_handler(Exception)
     async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        """500 em JSON, sem detalhes internos nem conteudo do prompt"""
         logger.error(
             "unhandled_error",
             extra={

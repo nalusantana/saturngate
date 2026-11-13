@@ -1,20 +1,4 @@
-"""Configuracao do Motor de Analise
-
-Variaveis suportadas, com os padroes do M3:
-
-    CLASSIFIER_BACKEND   rules | sklearn | transformer      (padrao: rules)
-    NER_ENABLED          true | false                       (padrao: false)
-    NER_MODEL            modelo spaCy pt-BR                 (padrao: pt_core_news_md)
-    NER_LANGUAGE         codigo do idioma do modelo         (padrao: pt)
-    NER_ENTITIES         entidades a mascarar               (padrao: PERSON,LOCATION,ORGANIZATION)
-    NER_SCORE_THRESHOLD  confianca minima do NER            (padrao: 0.35)
-    NER_ALLOW_LIST       termos que nao sao PII               (vazio: base + perfil alvo)
-    MASK_STYLE           generic | typed                    (padrao: generic)
-    LOG_LEVEL            debug | info | warning | error     (padrao: info)
-    PORT                 porta HTTP do servico              (padrao: 8000)
-    RISK_THRESHOLD       float entre 0.0 e 1.0              (padrao: 0.5)
-
-"""
+"""configuracao do Motor de Analise."""
 
 from __future__ import annotations
 
@@ -51,7 +35,7 @@ BASE_NER_ALLOW_LIST: tuple[str, ...] = (
     "Instrucoes",
     "Ignore",
     "Ignorar",
-    # instituicoes e termos genericos que nao identificam pessoa, como exemplo
+    # instituicoes e termos genericos
     "Tribunal",
     "Uniao",
     "Estado",
@@ -59,8 +43,7 @@ BASE_NER_ALLOW_LIST: tuple[str, ...] = (
     "Brasil",
 )
 
-# uma extensao opcional: o motor NER nao depende do dominio. Para usar o SaturnGate em outro
-# contexto, defina NER_ALLOW_LIST com a lista propria.
+# perfil opcional do dominio alvo; NER_ALLOW_LIST substitui esta lista
 TARGET_DOMAIN_NER_ALLOW_LIST: tuple[str, ...] = (
     # tribunais e conselhos
     "STF",
@@ -120,15 +103,13 @@ DEFAULT_NER_ALLOW_LIST: tuple[str, ...] = (
 
 
 class Settings(BaseSettings):
-    """configuracao do servico.
-    nenhum valor sensivel ou segredo e usado no M3."""
-
     model_config = SettingsConfigDict(
         case_sensitive=False,
         extra="ignore",
     )
 
     classifier_backend: str = "rules"
+    classifier_model_path: str = ""
     ner_enabled: bool = False
     ner_model: str = "pt_core_news_md"
     ner_language: str = "pt"
@@ -142,13 +123,11 @@ class Settings(BaseSettings):
 
     @property
     def log_level_value(self) -> int:
-        """LOG_LEVEL tolerante: valor desconhecido cai para INFO."""
         level = logging.getLevelNamesMapping().get(str(self.log_level).upper())
         return level if isinstance(level, int) else logging.INFO
 
     @property
     def ner_entity_list(self) -> tuple[str, ...]:
-        """entidades configuradas, normalizadas em caixa alta e sem vazios"""
         entries = tuple(
             entry.strip().upper()
             for entry in self.ner_entities.split(",")
@@ -160,7 +139,6 @@ class Settings(BaseSettings):
 
     @property
     def ner_allow_entries(self) -> tuple[str, ...]:
-        """lista de excecoes do NER; vazia usa base generica + perfil do alvo"""
         raw = self.ner_allow_list.strip()
         if not raw:
             return DEFAULT_NER_ALLOW_LIST
@@ -173,10 +151,8 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """instancia unica de configuracao, lida do ambiente na primeira chamada"""
     return Settings()
 
 
 def reset_settings_cache() -> None:
-    """limpa o cache de configuracao. Usado pelos testes"""
     get_settings.cache_clear()
