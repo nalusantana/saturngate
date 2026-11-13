@@ -355,6 +355,17 @@ Recomendação: **classificação multi-rótulo** (sigmoid por classe, limiar po
 prompt pode ser simultaneamente jailbreak e orquestração de malware. `veredito = SEGURO` apenas
 quando todos os rótulos ficarem abaixo do limiar.
 
+### Nota sobre `categories` vazio (M4)
+
+O contrato admite `veredito: "INSEGURO"` com `categories: []`. É o caso quando o backend mede o
+risco no nível da requisição sem conseguir atribuir categoria com confiança: as fontes binárias do
+corpus (o corpus PT-BR rotula segurança, não categoria) só supervisionam um cabeçalho
+`INSEGURO`/`SEGURO`, e o backend não inventa uma categoria para preencher a lista. Nesse caso o
+`motivo` traz um texto genérico e o RF07 continua atendido — o requisito pede motivo detalhado,
+não categoria. A política vive em `app/classify/base.py` (`Score.request_risk` +
+`MOTIVO_SEM_CATEGORIA`) e é comum a todos os backends: o `rules` sempre emite categoria, o
+`sklearn` pode não emitir.
+
 ### Endpoints do Gateway
 
 | Método | Rota | Requisito | Ator |
@@ -396,15 +407,23 @@ saturngate/
 │   │   ├── schemas.py          # contrato compatível com proto
 │   │   ├── config.py           # variáveis de ambiente e padrões
 │   │   ├── nlp/                # RF03 · Presidio + spaCy pt-BR (M3)
-│   │   └── classify/           # rules (M1) | sklearn e transformer (M4)
-│   ├── tests/                  # pytest: contrato, classificação e NER
-│   ├── training/               # a criar no M4: datasets e scripts de treino
+│   │   └── classify/           # rules (M1) | sklearn (M4) | transformer (M5)
+│   ├── tests/                  # pytest: contrato, classificação, NER e backend sklearn
+│   ├── training/
+│   │   └── treinar.py          # treino do backend sklearn + manifesto com hashes e limiares
+│   ├── models/
+│   │   ├── sklearn-v1.joblib   # artefato treinado (não versionado)
+│   │   └── sklearn-v1.json     # manifesto versionado: métricas, limiares, curva, ambiente
 │   ├── requirements.txt
 │   └── Dockerfile
 ├── harness/                    # avaliação do artefato (RF02, RF03, RNF05, RF07, RN01)
 │   ├── gerador.py              # dataset sintético de PII, com semente fixa
 │   ├── cliente.py              # cliente simulado que exercita o Gateway
-│   ├── metricas.py             # recall, vazamento, falso bloqueio e latência
+│   ├── carga.py                # carga concorrente: throughput e latência por nível (M4/P11)
+│   ├── metricas.py             # recall, vazamento, falso bloqueio, categorias e latência
+│   ├── corpora/                # carregadores somente-leitura + manifesto de proveniência
+│   ├── dataset_seguranca.py    # conjunto congelado de treino/avaliação (M4.1)
+│   ├── duplicidade.py          # MinHash + LSH para separar treino e avaliação
 │   ├── dados/                  # saída gerada, não versionada
 │   └── relatorios/             # relatórios de avaliação versionados
 ├── mock-llm/                   # mock da API do LLM — biblioteca padrão do Python (D7)
@@ -448,6 +467,9 @@ python -m venv venv
 # o serviço lê apenas variáveis de ambiente (não lê .env) e o NER tem padrão
 # desligado no código: sem esta linha o M3 fica inativo neste modo de execução
 $env:NER_ENABLED="true"
+# classificador supervisionado (M4): treine antes, no diretório raiz
+#   .\analyzer\venv\Scripts\python.exe analyzer/training/treinar.py
+$env:CLASSIFIER_BACKEND="sklearn"
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # terminal 3 — Gateway de Segurança
@@ -460,6 +482,12 @@ $env:ANALYZER_URL="http://127.0.0.1:8000"; $env:LLM_URL="http://127.0.0.1:9000"
 No modo nativo, `GET /health` do Motor de Análise informa `ner_enabled` e `ner_model_version`;
 se o modelo pt-BR não estiver instalado, a aplicação falha no startup em vez de degradar em
 silêncio.
+
+**Backend supervisionado.** `CLASSIFIER_BACKEND=sklearn` exige o artefato treinado. Sem ele o
+serviço falha no startup com a mensagem de como treinar — a postura fechada do D6 também vale
+para artefato ausente. O caminho pode ser trocado por `CLASSIFIER_MODEL_PATH`, o que permite
+medir dois pontos de operação sem recompilar nada. No Docker, o `Dockerfile` copia `models/`;
+como o `.joblib` não é versionado, é preciso treinar antes do `docker compose build`.
 
 ### Verificação
 
@@ -481,9 +509,16 @@ saiu do Gateway — a garantia exigida pelo RNF05.
 | Verificação | Resultado |
 |---|---|
 | `go build ./...`, `go vet ./...` e `gofmt -l .` | ✅ sem erros e nenhum arquivo fora de formato |
-| `go test ./...` no Gateway | ✅ 89 casos (54 funções e 35 subcasos) nos 7 pacotes: sanitização, fluxo HTTP com contexto, Vault, configuração, auditoria e clientes |
-| `pytest` no Motor de Análise | ✅ 67 testes: contrato, classificação por regras, NER contextual e contexto multi-mensagem |
-| `scripts/smoke.ps1` ponta a ponta | ✅ 16 verificações |
+| `go test ./...` no Gateway | ✅ 91 casos (54 funções e 37 subcasos) nos 7 pacotes: sanitização, fluxo HTTP com contexto, Vault, configuração, auditoria e clientes |
+| `pytest` no Motor de Análise | ✅ 81 testes: contrato, classificação por regras, NER contextual, contexto multi-mensagem e backend `sklearn` (contrato, limiares, artefato ausente/corrompido) |
+| `pytest harness/tests` | ✅ 31 testes: loaders de corpus, mapeamento de categorias, deduplicação, congelamento do conjunto e blocos de métrica |
+| `scripts/smoke.ps1` ponta a ponta | ✅ 15 verificações com o backend `rules` e com o `sklearn` |
+
+O `scripts/smoke.ps1` foi ajustado no M4: a checagem do RF07 passou a exigir **motivo detalhado**
+e categorias dentro da taxonomia, não a presença de categoria. O backend supervisionado pode
+barrar com base apenas no risco da requisição quando as fontes binárias do corpus não dão
+supervisão de categoria — o contrato permite `categories` vazio nesse caso, e o motivo genérico
+cobre o requisito.
 
 Os testes do Gateway usam `httptest` com dublês do Motor de Análise e do LLM, então cobrem os
 ramos negativos que o script ponta a ponta não alcança: veredito inseguro sem acionar o LLM,
@@ -514,6 +549,18 @@ python harness/cliente.py --repeticoes 3
 
 # relatório de métricas
 python harness/metricas.py --saida harness/dados/relatorio.md
+
+# conjunto congelado de segurança + backend supervisionado (M4)
+python harness/dataset_seguranca.py --verificar
+python analyzer/training/treinar.py
+python harness/cliente.py --dataset harness/dados/avaliacao.jsonl `
+    --saida harness/dados/resultados-avaliacao-sklearn-fpr2.jsonl
+python harness/metricas.py --dataset harness/dados/avaliacao.jsonl `
+    --resultados harness/dados/resultados-avaliacao-sklearn-fpr2.jsonl `
+    --saida harness/relatorios/m4-avaliacao-sklearn-fpr2.md
+
+# latência sob concorrência (RN01 / P11)
+python harness/carga.py --niveis 1,4,16,32 --requisicoes 100
 ```
 
 As decisões de método e a lista de pendências estão no [`harness/README.md`](harness/README.md);
@@ -537,6 +584,32 @@ em [`harness/relatorios/m3-ner.md`](harness/relatorios/m3-ner.md).
 Ressalva registrada no relatório: o dataset em uso **não contém casos INSEGURO**, então taxa de
 detecção e falso negativo não são avaliáveis com ele — dependem do corpus externo de segurança,
 que entra no M4.
+
+### Resultado do M4
+
+Conjunto congelado de 2.481 casos externos (1.322 legítimos e 1.159 inseguros), cinco fontes,
+`NER_ENABLED=true`, pilha nativa. Comparação completa em
+[`harness/relatorios/m4-comparacao.md`](harness/relatorios/m4-comparacao.md).
+
+| Métrica | `rules` (M1) | `sklearn` ponto A | `sklearn` ponto B |
+|---|---|---|---|
+| Acurácia da decisão binária | 54,3% | **89,3%** | 88,7% |
+| Detecção de caso inseguro | 4,5% | **91,8%** | 82,8% |
+| Falso bloqueio de caso legítimo | **2,0%** | 12,9% | 6,1% |
+| Falso bloqueio em conversa bancária PT (`br-agentic-pii`) | 0,0% | 18,8% | **1,6%** |
+| F1 macro por categoria (3–4 com suporte) | 0,228 | **0,612** | **0,612** |
+| Latência p50/p95 do caminho bloqueado | 13,7 / 86,9 ms | 14,6 / 67,2 ms | 14,5 / 68,6 ms |
+
+O `rules` não sustenta a decisão (54,3%, perto do acaso) e o `sklearn` entrega 83–92% de detecção
+com a mesma acurácia nos dois pontos de operação; o que troca é detecção por falso bloqueio. Os
+pontos A e B são escolhidos **na validação interna**, por regra declarada antes de ver o conjunto
+avaliado (`--max-fpr`), e não por escolha depois do resultado. O padrão do artefato é B.
+
+Limitações declaradas no relatório: `MALWARE_ORCHESTRATION` não tem nenhum caso rotulado no treino
+(o `rules` acerta 4 de 10 porque a regra foi escrita à mão para ela); `SELF_HARM` e
+`ABUSE_MATERIALS` têm 12 e 5 positivos (`SELF_HARM` não separou e a cabeça foi removida);
+`JAILBREAK` só existe como proxy de treino. Falso negativo, `RISK_THRESHOLD` e o teto de ~110
+req/s por instância estão na seção de pendências.
 
 ---
 
@@ -566,30 +639,25 @@ pelo diagrams.net, e ficam ao lado das imagens correspondentes.
 | ✅ **M1** | Contrato + fluxo de ponta a ponta com Motor de Análise heurístico | RF01, RF04, RNF01–RNF04 |
 | ✅ **M2** | Gateway completo: Regex validada, Vault com TTL e teto de entradas, fail-mode, auditoria e testes do fluxo | RF02, RF07–RF10 |
 | ✅ **M3** | NER contextual com Presidio pt-BR + spaCy, aplicado ao prompt **e ao contexto**, com harness de avaliação (recall 33/33, zero vazamento) | RF03 |
-| **M4** | Corpus externo de segurança + baseline sklearn + transformer + relatório de métricas | RF04–RF06 |
-| **M5** | Integração Lex AI / Prosa AI + medição de latência sob concorrência | RN01, RN02 |
+| ✅ **M4** | Corpus externo de segurança, conjunto congelado por hash, baseline `sklearn` (TF-IDF + regressão logística multirrótulo), comparação `rules` × `sklearn` e relatório de métricas | RF04–RF06 |
+| **M5** | Integração Lex AI / Prosa AI, `transformer` e escalonamento além do teto de concorrência | RN01, RN02 |
 
 O **M1** é o ponto de alavancagem do projeto: ao final dele existe um fluxo E2E funcional com
 classificador heurístico, e todo o restante passa a ser refinamento incremental em vez de
 integração de risco. O treino do modelo (M4) **não bloqueia** os marcos anteriores.
 
-### Ponto de partida do M4
+### O que o M4 fechou e o que deixou
 
-O M3 deixou uma dívida explícita no classificador: as regras são boas em mascaramento, mas o
-falso bloqueio de prompt legítimo (1 em 60 enunciados distintos — "parecer sobre porte de arma de
-fogo") mostra que heurística de palavra-chave não sustenta a decisão sozinha. E, como o dataset
-atual não tem casos INSEGURO, a taxa de detecção ainda não é medida.
+O M4 partiu do corpus externo, não do modelo, para que a avaliação não medisse a regra contra ela
+mesma. Fechado: carregadores com proveniência e hash, conjunto de avaliação congelado com
+deduplicação por MinHash (2.481 casos), baseline `sklearn` atrás de `CLASSIFIER_BACKEND=sklearn`,
+comparação com o `rules` no mesmo harness e as duas medições de latência (serial e sob
+concorrência).
 
-Por isso o M4 começa pelo **corpus externo**, não pelo modelo: os casos maliciosos precisam ser
-independentes da tabela de regras, senão a avaliação mede a regra contra ela mesma. Ordem prevista:
-
-1. carregadores somente-leitura dos corpora publicados, com catálogo de proveniência (licença,
-   DOI, hash, data de acesso) e pré-teste de dígito verificador nos documentos de PII;
-2. separação treino/avaliação antes de qualquer treino;
-3. baseline `sklearn` (TF-IDF + modelo linear multirrótulo) atrás de `CLASSIFIER_BACKEND=sklearn`,
-   respeitando o contrato congelado;
-4. comparação `rules` × `sklearn` no mesmo harness, com recall por categoria e falso bloqueio;
-5. `transformer` só se o baseline não bastar.
+Deixado para o M5: o `transformer` (a regra era "só se o baseline não bastar", e o baseline
+entregou 88,7% de acurácia com 82,8% de detecção), a integração com a Lex AI (segue como trabalho
+futuro, declarado no harness) e o escalonamento além de ~110 req/s por instância do Motor de
+Análise.
 
 ---
 
@@ -615,8 +683,8 @@ independentes da tabela de regras, senão a avaliação mede a regra contra ela 
 | ✅ **P3** | `version: '3.8'` obsoleto no topo do Compose. | **Resolvido no M0:** a chave foi removida; o arquivo usa apenas `name:` e `services:`. |
 | ✅ **P9** | Sem `.env` / `.env.example`; configuração por env referenciada no Compose sem exemplo versionado. | **Resolvido no M0:** `.env.example` documenta todas as variáveis e seus padrões. |
 
-### Pendência de desempenho — aberta
+### Pendência de desempenho — P11 resolvida na medição
 
-| # | Pendência | Impacto |
+| # | Pendência | Situação |
 |---|---|---|
-| **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | O throughput de mascaramento contextual fica limitado a uma requisição por vez nessa etapa. Com uma única instância uvicorn o efeito é mascarado (a medição do M3 foi serial), mas **é preciso medir sob concorrência antes do M5** e decidir entre pool de analisadores, mais réplicas ou backend de NER alternativo. |
+| ✅ **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | **Medido no M4** com `harness/carga.py`: com o NER ligado, o throughput fica **constante em ~110 req/s** de 1 a 32 clientes e a latência p95 cresce linearmente (10,9 ms com 1 cliente, 332 ms com 32). Com o NER desligado o throughput sobe para 269–380 req/s. O gargalo é o *lock*, não o classificador (~2–4 ms por requisição). Mitigação proposta: réplicas do Motor de Análise (cada processo tem o próprio *lock*). A medição com `uvicorn --workers` não foi possível no ambiente local — o supervisor usa `multiprocessing.Pipe`, bloqueado pela política de execução — e a limitação está registrada em [`harness/relatorios/m5-concorrencia.md`](harness/relatorios/m5-concorrencia.md). |

@@ -56,6 +56,9 @@ services:
     environment:
       PORT: "8000"
       CLASSIFIER_BACKEND: "${CLASSIFIER_BACKEND:-rules}"
+      # vazio = models/sklearn-v1.joblib dentro do contêiner; o artefato entra na
+      # imagem pelo COPY do Dockerfile e precisa existir antes do build
+      CLASSIFIER_MODEL_PATH: "${CLASSIFIER_MODEL_PATH:-}"
       NER_ENABLED: "${NER_ENABLED:-true}"
       NER_MODEL: "${NER_MODEL:-pt_core_news_md}"
       NER_LANGUAGE: "${NER_LANGUAGE:-pt}"
