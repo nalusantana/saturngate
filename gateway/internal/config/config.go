@@ -1,4 +1,4 @@
-// package config carrega e valida a configuração do gateway de segurança a partir de variáveis de ambiente. 
+// package config carrega e valida a configuração do gateway de segurança a partir de variáveis de ambiente.
 // os padrões estão documentados no .env.example.
 package config
 

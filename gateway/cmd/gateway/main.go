@@ -1,6 +1,6 @@
 // command gateway é o ponto de entrada do gateway
 //
-// o processo monta as dependências da camada HTTP e sobe o servidor. 
+// o processo monta as dependências da camada HTTP e sobe o servidor.
 // aplicando os requisitos: controle de tráfego HTTP e mascaramento inicial por regex, orquestração dos guardrails e bloqueio do que for inseguro
 // vault dos prompts higienizados e auditoria.
 package main

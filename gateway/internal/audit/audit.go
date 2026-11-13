@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-//decision é o desfecho registrado para uma requisição
+// decision é o desfecho registrado para uma requisição
 type Decision string
 
 const (
@@ -25,7 +25,7 @@ const (
 	DecisionRead Decision = "READ"
 )
 
-//source identifica a etapa que determinou o desfecho
+// source identifica a etapa que determinou o desfecho
 const (
 	// SourcePII indica mascaramento ou bloqueio por dados pessoais
 	SourcePII = "pii"
