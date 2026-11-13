@@ -2,4 +2,6 @@
 #   .\analyzer\venv\Scripts\python.exe -m pip install -r requirements-harness.txt
 #
 # pyarrow: leitura dos Parquet do Nemotron/Aegis (harness/corpora/aegis.py)
+# pytest: os testes de harness/tests, sem depender do venv do Motor de Análise
 pyarrow==26.0.0
+pytest==8.3.4
