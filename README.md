@@ -371,7 +371,7 @@ não categoria. A política vive em `app/classify/base.py` (`Score.request_risk`
 | Método | Rota | Requisito | Ator |
 |---|---|---|---|
 | `POST` | `/v1/chat/completions` | RF01, RF08 | Aplicação Cliente |
-| `GET` | `/v1/sanitized/{request_id}` | RF09 · UC05 | Desenvolvedor |
+| `GET` | `/v1/sanitized/{request_id}` | RF09 · UC05 | Desenvolvedor — exige `X-API-Key` quando `VAULT_API_KEY` está definida |
 | `GET` | `/health` | — | infraestrutura |
 
 ---
@@ -509,10 +509,11 @@ saiu do Gateway — a garantia exigida pelo RNF05.
 | Verificação | Resultado |
 |---|---|
 | `go build ./...`, `go vet ./...` e `gofmt -l .` | ✅ sem erros e nenhum arquivo fora de formato |
-| `go test ./...` no Gateway | ✅ 91 casos (54 funções e 37 subcasos) nos 7 pacotes: sanitização, fluxo HTTP com contexto, Vault, configuração, auditoria e clientes |
+| `go test ./...` no Gateway | ✅ 93 casos (56 funções e 37 subcasos) nos 7 pacotes: sanitização, fluxo HTTP com contexto, Vault, configuração, auditoria e clientes |
 | `pytest` no Motor de Análise | ✅ 81 testes: contrato, classificação por regras, NER contextual, contexto multi-mensagem e backend `sklearn` (contrato, limiares, artefato ausente/corrompido) |
 | `pytest harness/tests` | ✅ 31 testes: loaders de corpus, mapeamento de categorias, deduplicação, congelamento do conjunto e blocos de métrica |
-| `scripts/smoke.ps1` ponta a ponta | ✅ 15 verificações com o backend `rules` e com o `sklearn` |
+| `scripts/smoke.ps1` ponta a ponta | ✅ 15 verificações com o backend `rules` e com o `sklearn`; 16 com `VAULT_API_KEY` definida, que acrescenta a recusa sem chave |
+| GitHub Actions | ✅ [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda as três suítes em `push` para a `main` e em `pull_request` |
 
 O `scripts/smoke.ps1` foi ajustado no M4: a checagem do RF07 passou a exigir **motivo detalhado**
 e categorias dentro da taxonomia, não a presença de categoria. O backend supervisionado pode
@@ -672,7 +673,7 @@ Análise.
 | **P6** | **O ramo `[Veredito == Inseguro]` tem dois `403 Forbidden`**, e o rótulo `(Status: Inseguro)` está posicionado entre o Gateway e o Motor de Análise, sugerindo que o Motor emitiria o 403. | O 403 é resposta HTTP ao cliente (RF07) e deve ser emitido pelo Gateway; o Motor devolve veredito. Confirmar a intenção e ajustar o diagrama. |
 | **P7** | **Faltam no C4 nível 2 as respostas do Gateway para a Lex AI** (resposta final e 403). Só existe a seta `Lex AI → Gateway`. | O nível 2 fica sem o caminho de retorno; recomenda-se acrescentar as relações de resposta. |
 | **P8** | **Re-hidratação não prevista em nenhum artefato.** Como o LLM recebe texto mascarado, a resposta também não contém o dado real; reinseri-lo exigiria persistir o mapa `placeholder → valor original`, que é o ativo mais sensível do sistema. | Lacuna de escopo. Registrar como limitação declarada / trabalho futuro — ponto provável de arguição na banca. |
-| **P10** | **A rota do RF09 (`GET /v1/sanitized/{request_id}`) não autentica quem consulta.** O UC05 associa o caso de uso ao ator **Desenvolvedor**, mas qualquer cliente com acesso à porta do Gateway recupera o prompt higienizado de um `request_id` conhecido. | Decisão do M2: declarar a limitação em vez de improvisar autenticação. Mitigações já presentes: o `request_id` é um UUID v4 não enumerável, o conteúdo guardado está mascarado e a entrada expira pelo TTL. Trabalho futuro: token estático por variável de ambiente ou mTLS entre a Lex AI e o Gateway. |
+| **P10** | **A rota do RF09 (`GET /v1/sanitized/{request_id}`) não autentica quem consulta.** O UC05 associa o caso de uso ao ator **Desenvolvedor**, mas qualquer cliente com acesso à porta do Gateway recupera o prompt higienizado de um `request_id` conhecido. | ✅ **resolvido por configuração:** com `VAULT_API_KEY` definida, a consulta exige o header `X-API-Key` (comparação em tempo constante) e responde 401 sem ele; vazia, a rota fica aberta para desenvolvimento, como antes. O evento de consulta não autorizada entra na auditoria. Restam como trabalho futuro o mTLS entre a Lex AI e o Gateway e a rotação de chave. |
 
 ### Pendências de infraestrutura — resolvidas
 
@@ -687,4 +688,4 @@ Análise.
 
 | # | Pendência | Situação |
 |---|---|---|
-| ✅ **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | **Medido no M4** com `harness/carga.py`: com o NER ligado, o throughput fica **constante em ~110 req/s** de 1 a 32 clientes e a latência p95 cresce linearmente (10,9 ms com 1 cliente, 332 ms com 32). Com o NER desligado o throughput sobe para 269–380 req/s. O gargalo é o *lock*, não o classificador (~2–4 ms por requisição). Mitigação proposta: réplicas do Motor de Análise (cada processo tem o próprio *lock*). A medição com `uvicorn --workers` não foi possível no ambiente local — o supervisor usa `multiprocessing.Pipe`, bloqueado pela política de execução — e a limitação está registrada em [`harness/relatorios/m5-concorrencia.md`](harness/relatorios/m5-concorrencia.md). |
+| ✅ **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | **Medido e mitigado no M4** com `harness/carga.py`. Linha de base: throughput **constante em ~110 req/s** de 1 a 32 clientes e p95 crescendo de 12 ms para 344 ms — o teto equivale aos ~9 ms de uma requisição serial, então o gargalo é o *lock*, não o classificador (~2–4 ms). Com `--workers 4` (um `AnalyzerEngine` por processo) o throughput vai a **~310 req/s (2,7×)** e a p95 em 32 clientes cai para 155 ms. Com o NER desligado o throughput sobe a 269–380 req/s, confirmando a atribuição. Réplicas no Compose (`--scale analyzer=N`) produzem o mesmo efeito; alternativas e escopo em [`harness/relatorios/m5-concorrencia.md`](harness/relatorios/m5-concorrencia.md). |

@@ -87,8 +87,12 @@ os pontos abaixo são os de maior impacto nas decisões de implementação.
 | M1 — contrato e fluxo de ponta a ponta | ✅ concluído |
 | M2 — Gateway completo (Regex, Vault, fail-mode, auditoria) | ✅ concluído |
 | M3 — NER contextual (Presidio + spaCy) e harness de avaliação | ✅ concluído |
-| M4 — corpus externo de segurança, baseline `sklearn` e `transformer` | próximo |
+| M4 — corpus externo, conjunto congelado, backend `sklearn` e métricas | ✅ concluído — 88,7% de acurácia binária, 82,8% de detecção e 6,1% de falso bloqueio no conjunto avaliado; ver [`harness/relatorios/m4-comparacao.md`](../harness/relatorios/m4-comparacao.md) |
+| M5 — integração com a Lex AI, `transformer` e escalonamento | próximo |
 
 As decisões **D2** e **D10** foram resolvidas na implementação e as notas correspondentes estão no
-[README principal](../README.md#decisões-de-projeto). As lacunas que dependem de revisão das
-modelagens continuam abertas: **P5**, **P6**, **P7**, **P8** e **P10**.
+[README principal](../README.md#decisões-de-projeto). Das lacunas das modelagens: **P10** (consulta
+do RF09 sem autenticação) passou a ser fechável por variável de ambiente (`VAULT_API_KEY`, header
+`X-API-Key`); **P11** (lock do Presidio) foi medida — ~110 req/s por instância do Motor de Análise e
+~310 req/s com quatro workers. Continuam dependendo de revisão das modelagens: **P5**, **P6**,
+**P7** e **P8**.
