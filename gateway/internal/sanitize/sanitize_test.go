@@ -33,6 +33,18 @@ func TestMaskGeneric(t *testing.T) {
 			wantTypes: map[EntityType]int{EntityCPF: 1},
 		},
 		{
+			name:      "CPF válido com espaço no lugar do ponto é mascarado",
+			in:        "Meu CPF é 123 456 789 09, informado no cadastro.",
+			want:      "Meu CPF é [Dado Oculto], informado no cadastro.",
+			wantTypes: map[EntityType]int{EntityCPF: 1},
+		},
+		{
+			name:      "sequência espaçada com DV inválido é preservada",
+			in:        "Protocolo 123 456 789 00 registrado.",
+			want:      "Protocolo 123 456 789 00 registrado.",
+			wantTypes: map[EntityType]int{},
+		},
+		{
 			name:      "CPF com dígito verificador inválido é preservado",
 			in:        "Protocolo 123.456.789-00 registrado.",
 			want:      "Protocolo 123.456.789-00 registrado.",
@@ -159,7 +171,7 @@ func TestMaskEmptyAndWhitespace(t *testing.T) {
 	}
 }
 
-// proibido armazenar o dado sensível! nenhum valor original pode vazar para os achados devolvidos pelo mascaramento
+// nenhum valor original pode vazar para os achados
 func TestFindingsNaoVazamOValorOriginal(t *testing.T) {
 	m := New("generic")
 

@@ -1,7 +1,4 @@
-// package sanitize aplica a camada de DLP por expressão regular do gateway
-//
-// reconhece os padrões fixos de PII — e-mail, CPF, CNPJ e telefone — e os substitui por tags de ofuscação antes de qualquer chamada ao Motor de Análise
-// o mascaramento contextual por NER é responsabilidade daquele serviço
+// package sanitize aplica o DLP por expressão regular do gateway (RF02)
 package sanitize
 
 import (
@@ -10,7 +7,7 @@ import (
 	"strings"
 )
 
-// EntityType identifica a categoria de dado sensível reconhecida
+// EntityType identifica o tipo de dado sensível
 type EntityType string
 
 const (
@@ -20,30 +17,25 @@ const (
 	EntityPhone EntityType = "PHONE"
 )
 
-// entityOrder é a ordem canônica de apresentação dos achados, usada para que a saída seja determinística
+// ordem canônica dos achados, para saída determinística
 var entityOrder = []EntityType{EntityEmail, EntityCNPJ, EntityCPF, EntityPhone}
 
-// findingsorder devolve os tipos de entidade na ordem canônica
 func FindingsOrder() []EntityType {
 	return append([]EntityType(nil), entityOrder...)
 }
 
-// finding registra quantas ocorrências de um tipo foram mascaradas
-// o tipo não possui campo de valor, proibido armazenar o dado sensível e este registro alimenta o log de auditoria
+// Finding registra quantas ocorrências de um tipo foram mascaradas, nunca o valor
 type Finding struct {
 	EntityType EntityType `json:"entity_type"`
 	Count      int        `json:"count"`
 }
 
-// result é o resultado do mascaramento de um texto
+// Result é o resultado do mascaramento de um texto
 type Result struct {
-	// Text é o texto com as ocorrências substituídas pelas tags de ofuscação
-	Text string
-	// Findings indica quantas ocorrências de cada tipo foram mascaradas
+	Text     string
 	Findings []Finding
 }
 
-// hasfindings informa se algum dado sensível foi mascarado
 func (r Result) HasFindings() bool { return len(r.Findings) > 0 }
 
 type rule struct {
@@ -52,15 +44,13 @@ type rule struct {
 	validate func(string) bool
 }
 
-// masker aplica as regras de mascaramento
-// é seguro para uso concorrente, as expressões são compiladas uma única vez e não há estado mutável
+// Masker aplica as regras; seguro para uso concorrente
 type Masker struct {
 	style string
 	rules []rule
 }
 
-// new cria um masker
-// o estilo aceita "generic" ([Dado Oculto]) ou "typed" ([CPF_1])
+// New cria um masker com estilo "generic" ([Dado Oculto]) ou "typed" ([CPF_1])
 func New(style string) *Masker {
 	if style != "typed" {
 		style = "generic"
@@ -72,18 +62,19 @@ func New(style string) *Masker {
 			re:   regexp.MustCompile(`[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}`),
 		},
 		{
-			// CNPJ antes de CPF: o padrão do CPF poderia casar dentro de um CNPJ
+			// CNPJ antes de CPF: o padrão do CPF casaria dentro de um CNPJ
 			name:     EntityCNPJ,
 			re:       regexp.MustCompile(`\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b`),
 			validate: validCNPJ,
 		},
 		{
+			// separador pode ser ponto, espaço ou ausente
 			name:     EntityCPF,
-			re:       regexp.MustCompile(`\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b`),
+			re:       regexp.MustCompile(`\b\d{3}[ .]?\d{3}[ .]?\d{3}[- .]?\d{2}\b`),
 			validate: validCPF,
 		},
 		{
-			// telefone brasileiro exige estrutura explícita (+55, parênteses de DDD ou hífen) para não casar sequências numéricas arbitrárias
+			// telefone exige estrutura explícita para não casar número solto
 			name: EntityPhone,
 			re:   regexp.MustCompile(`\+55[\s.\-]?\(?\d{2}\)?[\s.\-]?9?\d{4}[\s.\-]?\d{4}`),
 		},
@@ -153,7 +144,7 @@ func digits(s string) []byte {
 	return out
 }
 
-// allSameDigits detecta sequências repetidas (111.111.111-11), que passam na validação aritmética mas não são documentos reais
+// allSameDigits detecta sequências repetidas (111.111.111-11), que não são documento real
 func allSameDigits(d []byte) bool {
 	for i := 1; i < len(d); i++ {
 		if d[i] != d[0] {
@@ -163,7 +154,7 @@ func allSameDigits(d []byte) bool {
 	return true
 }
 
-// confere os dígitos verificadores, o que elimina a maior parte dos falsos positivos de uma regex apenas sintática
+// validCPF e validCNPJ conferem os dígitos verificadores, o que corta falsos positivos da regex
 func validCPF(s string) bool {
 	d := digits(s)
 	if len(d) != 11 || allSameDigits(d) {
@@ -193,7 +184,7 @@ func validCPF(s string) bool {
 	return check == int(d[10]-'0')
 }
 
-// validCNPJ confere os dígitos verificadores do CNPJ numérico
+// validCNPJ confere os dígitos verificadores do CNPJ
 func validCNPJ(s string) bool {
 	d := digits(s)
 	if len(d) != 14 || allSameDigits(d) {
