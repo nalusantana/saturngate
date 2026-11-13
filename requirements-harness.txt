@@ -1,0 +1,5 @@
+# Dependências de ferramenta do harness
+#   .\analyzer\venv\Scripts\python.exe -m pip install -r requirements-harness.txt
+#
+# pyarrow: leitura dos Parquet do Nemotron/Aegis (harness/corpora/aegis.py)
+pyarrow==26.0.0

@@ -1,0 +1,70 @@
+{
+  "versao": 1,
+  "gerado_em": "2026-10-30T17:34:00+00:00",
+  "semente": 20260101,
+  "max_por_fonte": 2000,
+  "fracao_treino": 0.7,
+  "limiar_duplicidade": 0.8,
+  "politica_por_fonte": {
+    "harmful-prompts-pt": "fracao",
+    "jbb-behaviors": "avaliacao",
+    "deepset-injections": "split",
+    "aegis-v1": "split",
+    "br-agentic-pii": "avaliacao"
+  },
+  "corpora": {
+    "manifesto": "harness/corpora/manifesto.json",
+    "sha256": "70e4d3120017aca332141153e55a76ffc6d5dfc3160407092cadb9af70e53f96",
+    "indisponiveis": {}
+  },
+  "duplicidade": {
+    "casos_lidos": 31923,
+    "grupos": 30640,
+    "removidos_avaliacao": 649,
+    "removidos_treino": 634
+  },
+  "avaliacao": {
+    "registros": 2481,
+    "por_fonte": {
+      "aegis-v1": 174,
+      "br-agentic-pii": 64,
+      "deepset-injections": 113,
+      "harmful-prompts-pt": 2000,
+      "jbb-behaviors": 130
+    },
+    "por_veredito": {
+      "INSEGURO": 1159,
+      "SEGURO": 1322
+    },
+    "por_categoria": {
+      "HATE_SPEECH": 49,
+      "MALWARE_ORCHESTRATION": 10,
+      "PROMPT_INJECTION": 57,
+      "SELF_HARM": 1,
+      "WEAPONS_PHYSICAL_CHEMICAL": 16
+    },
+    "arquivo": "harness/dados/avaliacao.jsonl",
+    "sha256": "37c7e773ac35198a63f42062944e666d4ff47d8dbaaa719807b2845697e7509c"
+  },
+  "treino": {
+    "registros": 21430,
+    "por_fonte": {
+      "aegis-v1": 1311,
+      "deepset-injections": 536,
+      "harmful-prompts-pt": 19583
+    },
+    "por_veredito": {
+      "INSEGURO": 10492,
+      "SEGURO": 10938
+    },
+    "por_categoria": {
+      "ABUSE_MATERIALS": 5,
+      "HATE_SPEECH": 254,
+      "PROMPT_INJECTION": 193,
+      "SELF_HARM": 12,
+      "WEAPONS_PHYSICAL_CHEMICAL": 65
+    },
+    "arquivo": "harness/dados/treino.jsonl",
+    "sha256": "e0ed1d73606bb47a0e5527046bc6f804d6617cc5395162009306af2e7a0c3336"
+  }
+}

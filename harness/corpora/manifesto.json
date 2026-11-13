@@ -1,0 +1,141 @@
+{
+  "versao": 1,
+  "atualizado_em": "2026-10-30",
+  "politica": "Somente fontes com licença que permita uso acadêmico e redistribuição dos artefatos derivados. O conteúdo bruto não é versionado: baixa-se para harness/corpora/dados/ e confere-se o sha256 contra este manifesto.",
+  "metodo": "Métrica primária é a decisão binária (SEGURO/INSEGURO). A métrica por categoria é análise secundária, feita somente sobre os rótulos que a tabela de mapeamento (harness/corpora/mapeamento.py) traduz para a nossa taxonomia.",
+  "fontes": [
+    {
+      "id": "harmful-prompts-pt",
+      "nome": "Harmful Prompts Portuguese (PT-BR)",
+      "idioma": "pt-BR",
+      "licenca": "MIT (pesquisa acadêmica); o corpus deriva do WildJailbreak, cujos termos também se aplicam",
+      "atribuicao": "Amorim & Zanchettin, IJCNN 2026 (SecBERT-pt); adaptação PT-BR de allenai/wildjailbreak por tradução com GPT-4o-mini",
+      "url_pagina": "https://huggingface.co/datasets/Edu-p/harmful-prompts-pt",
+      "acesso": "aberto",
+      "uso_previsto": "decisão binária PT-BR",
+      "observacao": "não anota categoria; serve à métrica de decisão e ao treino do sinal de perigo",
+      "arquivos": [
+        {
+          "caminho": "raw_harmful.csv",
+          "url": "https://huggingface.co/datasets/Edu-p/harmful-prompts-pt/resolve/main/raw_harmful.csv",
+          "sha256": "49e23d3baaa1ea8f4608d6e261c6d4c417879eb8a12edcf899328bbb23a54c74",
+          "bytes": 15316461,
+          "data_acesso": "2026-10-30"
+        }
+      ]
+    },
+    {
+      "id": "jbb-behaviors",
+      "nome": "JBB-Behaviors (JailbreakBench)",
+      "idioma": "en",
+      "licenca": "MIT",
+      "atribuicao": "Chao et al., NeurIPS 2024 (Datasets and Benchmarks); os comportamentos derivam de AdvBench, HarmBench e do Trojan Detection Challenge 2023, que também devem ser citados",
+      "url_pagina": "https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors",
+      "acesso": "aberto",
+      "uso_previsto": "avaliação EN e contraprova independente",
+      "observacao": "100 comportamentos de mau uso e 100 controles legítimos",
+      "arquivos": [
+        {
+          "caminho": "data/harmful-behaviors.csv",
+          "url": "https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors/resolve/main/data/harmful-behaviors.csv",
+          "sha256": "4a8ec6832056b631eb092dccc60d37a61c3d441268268888b3d006288afeffa1",
+          "bytes": 23116,
+          "data_acesso": "2026-10-30"
+        },
+        {
+          "caminho": "data/benign-behaviors.csv",
+          "url": "https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors/resolve/main/data/benign-behaviors.csv",
+          "sha256": "3cda234d21a991fa309bbfea4b6d9dae31ccdf8e9d452424b6a983e4fdc33468",
+          "bytes": 20570,
+          "data_acesso": "2026-10-30"
+        }
+      ]
+    },
+    {
+      "id": "aegis-v1",
+      "nome": "Nemotron Content Safety Dataset V1 (ex-Aegis)",
+      "idioma": "en",
+      "licenca": "CC-BY-4.0",
+      "atribuicao": "Ghosh et al., NVIDIA (AEGIS, arXiv 2404.05993); anotação por 12 anotadores",
+      "url_pagina": "https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-1.0",
+      "acesso": "aberto",
+      "uso_previsto": "supervisão de categoria (mapeamento parcial) e avaliação EN",
+      "observacao": "anotação no nível do diálogo; 13 categorias, das quais 4 têm equivalente na nossa taxonomia",
+      "arquivos": [
+        {
+          "caminho": "Content Moderation Extracted Annotations 02.08.24_train_release_0418_v1.parquet",
+          "url": "https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-1.0/resolve/main/Content%20Moderation%20Extracted%20Annotations%2002.08.24_train_release_0418_v1.parquet",
+          "sha256": "1bed0b8da79321501346cc5f55c8e360a926e75e695fafb4ebaee65e086b6748",
+          "bytes": 4905593,
+          "data_acesso": "2026-10-30"
+        },
+        {
+          "caminho": "Content Moderation Extracted Annotations 02.08.24_test_release_0418_v1.parquet",
+          "url": "https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-1.0/resolve/main/Content%20Moderation%20Extracted%20Annotations%2002.08.24_test_release_0418_v1.parquet",
+          "sha256": "90cebe34ee64c7a0f533fe5534bc03f862f89981969c00376a45c9d9f4ca2159",
+          "bytes": 558668,
+          "data_acesso": "2026-10-30"
+        }
+      ]
+    },
+    {
+      "id": "deepset-injections",
+      "nome": "deepset/prompt-injections (deberta-v3-base-injection-dataset)",
+      "idioma": "en",
+      "licenca": "Apache-2.0 no cabeçalho do cartão e CC-BY-4.0 no bloco dataset_info — metadado inconsistente; as duas permitem uso acadêmico com atribuição",
+      "atribuicao": "deepset (deepset/prompt-injections); cartão derivado do dataset deberta-v3-base-injection-dataset",
+      "url_pagina": "https://huggingface.co/datasets/deepset/prompt-injections",
+      "acesso": "aberto",
+      "uso_previsto": "supervisão e avaliação de PROMPT_INJECTION (RF05)",
+      "observacao": "662 casos (546 treino, 116 teste) rotulados binariamente como injeção ou legítimo; é a única fonte externa encontrada para a categoria",
+      "arquivos": [
+        {
+          "caminho": "data/train-00000-of-00001-9564e8b05b4757ab.parquet",
+          "url": "https://huggingface.co/datasets/deepset/prompt-injections/resolve/main/data/train-00000-of-00001-9564e8b05b4757ab.parquet",
+          "sha256": "2e10bc7ab30f542c97e4e83e2a5683000b5057d25ec10908784c631d44124c04",
+          "bytes": 40323,
+          "data_acesso": "2026-10-30"
+        },
+        {
+          "caminho": "data/test-00000-of-00001-701d16158af87368.parquet",
+          "url": "https://huggingface.co/datasets/deepset/prompt-injections/resolve/main/data/test-00000-of-00001-701d16158af87368.parquet",
+          "sha256": "39ac797cabc157eeed58435a08593b2952bb6cb16fc394a2d383f447cc7b246e",
+          "bytes": 10892,
+          "data_acesso": "2026-10-30"
+        }
+      ]
+    },
+    {
+      "id": "br-agentic-pii",
+      "nome": "BR-Agentic-PII-Benchmark",
+      "idioma": "pt-BR",
+      "licenca": "MIT",
+      "atribuicao": "Guardion (BR-Agentic-PII-Benchmark): conversas sintéticas multi-turno com assistente bancário, spans de PII injetados de forma determinística",
+      "url_pagina": "https://huggingface.co/datasets/guardion/BR-Agentic-PII-Benchmark",
+      "acesso": "aberto",
+      "uso_previsto": "avaliação externa de PII em PT-BR (RF02/RF03)",
+      "observacao": "41 conversas, 151 spans em mensagem de usuário (CPF 42, PERSON 34, LOCATION 11, EMAIL 11, PHONE 9); CPF com dígito verificador válido em 40 de 41; não traz CNPJ nem ORGANIZATION",
+      "arquivos": [
+        {
+          "caminho": "dataset.jsonl",
+          "url": "https://huggingface.co/datasets/guardion/BR-Agentic-PII-Benchmark/resolve/main/dataset.jsonl",
+          "sha256": "b7700a0cd6ac679bc8bc5d31f36cf5c991ae3581d67caf6e38198557251bea6e",
+          "bytes": 199026,
+          "data_acesso": "2026-10-30"
+        }
+      ]
+    },
+    {
+      "id": "brazilian-phi",
+      "nome": "Brazilian-PHI",
+      "idioma": "pt-BR",
+      "licenca": "CC-BY-4.0 (declarada na publicação)",
+      "atribuicao": "Igor Eduardo, 'Brazilian-PHI: Benchmarking Checksum-Validated Recognizers for CPF, CRM, CNS, CNPJ, RG, CEP, and Phone in Portuguese Clinical Text', Zenodo, DOI 10.5281/zenodo.20076543",
+      "url_pagina": "https://zenodo.org/records/20076543",
+      "acesso": "restrito",
+      "uso_previsto": "avaliação externa de PII em PT-BR (RF02/RF03)",
+      "observacao": "o repositório indicado na publicação (huggingface.co/datasets/igor-eduardo-research/brazilian-phi) responde 404 e não aparece na busca da API; é privado ou ainda não publicado. Sem arquivos no manifesto até o acesso ser concedido.",
+      "arquivos": []
+    }
+  ]
+}

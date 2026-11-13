@@ -47,6 +47,8 @@ coverage.*
 data/
 datasets/
 harness/dados/
+# corpora externos brutos: baixados e conferidos por harness/corpora/baixar.py
+harness/corpora/dados/
 *.csv
 *.tsv
 *.jsonl
@@ -64,6 +66,9 @@ harness/dados/
 # Logs e saída de execução
 *.log
 logs/
+
+# Texto e material de escrita do TCC: documento de trabalho, fora do artefato
+tcc/
 
 # Sistemas operacionais
 .DS_Store

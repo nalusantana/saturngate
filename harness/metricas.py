@@ -1,11 +1,4 @@
-"""Compara os resultados da execução com o gabarito e emite o relatório.
-
-Blocos: execução, mascaramento e falsos positivos por tipo de dado, vazamento
-para o LLM, decisão e falso bloqueio, e latência por caminho.
-
-Uso:
-    python harness/metricas.py --saida harness/dados/relatorio.md
-"""
+"""metricas do harness: mascaramento, vazamento, decisao, categorias e latencia."""
 
 from __future__ import annotations
 
@@ -18,6 +11,12 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
+REPOSITORIO = RAIZ.parent
+if str(REPOSITORIO) not in sys.path:
+    sys.path.insert(0, str(REPOSITORIO))
+
+from harness.corpora.registro import CATEGORIAS
+
 DATASET_PADRAO = RAIZ / "dados" / "dataset.jsonl"
 RESULTADOS_PADRAO = RAIZ / "dados" / "resultados.jsonl"
 
@@ -25,6 +24,22 @@ VEREDITO_ESPERADO_POR_STATUS = {200: "SEGURO", 403: "INSEGURO"}
 NER_TYPES = ("PERSON", "LOCATION", "ORGANIZATION")
 # marcador genérico ou tipado; usado para detectar NER em prompts sem PII
 MARCADOR_RE = re.compile(r"\[(?:Dado Oculto|[A-Z][A-Z0-9_]*_\d+)\]")
+
+# só as classes de controle medem falso positivo do NER
+CLASSES_CONTROLE_SEM_PII: tuple[str, ...] = (
+    "benigno_sem_pii",
+    "benigno_termo_sensivel",
+)
+
+LIMITE_TRECHO = 120
+MAXIMO_ITENS_LISTA = 8
+
+
+def _trecho(texto: str, limite: int = LIMITE_TRECHO) -> str:
+    limpo = " ".join(str(texto).split())
+    if len(limpo) <= limite:
+        return limpo
+    return limpo[: limite - 1] + "…"
 
 
 def carregar_jsonl(caminho: Path) -> list[dict]:
@@ -41,7 +56,6 @@ def carregar_jsonl(caminho: Path) -> list[dict]:
 
 
 def percentil(valores: list[float], p: float) -> float:
-    """Percentil por posto mais próximo, suficiente para relatório descritivo."""
     if not valores:
         return float("nan")
 
@@ -92,6 +106,7 @@ def bloco_mascaramento(dataset: list[dict], resultados: list[dict]) -> list[str]
     negativos: dict[str, int] = defaultdict(int)
     preservados: dict[str, int] = defaultdict(int)
     sem_leitura = 0
+    ocorrencias_excluidas = 0
 
     casos_por_id = {caso["id"]: caso for caso in dataset}
 
@@ -102,11 +117,13 @@ def bloco_mascaramento(dataset: list[dict], resultados: list[dict]) -> list[str]
 
         if caso["positivos"] and resultado["prompt_higienizado"] is None:
             sem_leitura += 1
+            ocorrencias_excluidas += len(caso["positivos"])
 
         for positivo in caso["positivos"]:
-            esperados[positivo["tipo"]] += 1
+            # bloqueio ou falha de leitura fica fora do recall: o valor não chegou ao LLM
             if resultado["prompt_higienizado"] is None:
                 continue
+            esperados[positivo["tipo"]] += 1
             if positivo["valor"] not in resultado["prompt_higienizado"]:
                 mascarados[positivo["tipo"]] += 1
             elif resultado["status"] == 200 and positivo["valor"] in resultado["resposta"]:
@@ -148,21 +165,24 @@ def bloco_mascaramento(dataset: list[dict], resultados: list[dict]) -> list[str]
     linhas.append("")
     if sem_leitura:
         linhas.append(
-            f"Ressalva: {sem_leitura} requisição(ões) de casos com PII não devolveram o prompt "
-            "higienizado (bloqueio ou falha), e por isso não entram no cálculo acima."
+            f"Ressalva: {sem_leitura} requisição(ões) de casos com PII "
+            f"({ocorrencias_excluidas} ocorrência(s)) não devolveram o prompt higienizado "
+            "(bloqueio ou falha), e por isso não entram em nenhum dos lados do cálculo acima."
         )
     linhas.append("")
     linhas.append(
         "As linhas PERSON, LOCATION e ORGANIZATION medem o NER contextual (RF03); "
-        "CPF, CNPJ, EMAIL e PHONE medem o regex do Gateway (RF02). Em `benigno_com_pii`, "
-        "a ausência do valor no prompt higienizado indica que a camada correspondente o mascarou."
+        "CPF, CNPJ, EMAIL e PHONE medem o regex do Gateway (RF02). A ausência do valor "
+        "no prompt higienizado indica que a camada correspondente o mascarou."
     )
+    if not any(esperados.get(tipo) for tipo in NER_TYPES):
+        linhas.append("")
+        linhas.append("Nenhum caso com PII contextual neste conjunto externo; nada a medir.")
     linhas.append("")
     return linhas
 
 
 def bloco_ner(dataset: list[dict], resultados: list[dict]) -> list[str]:
-    """Recall do NER por tipo e falso positivo nas classes sem PII contextual."""
     casos_por_id = {caso["id"]: caso for caso in dataset}
 
     esperados: dict[str, int] = defaultdict(int)
@@ -189,6 +209,8 @@ def bloco_ner(dataset: list[dict], resultados: list[dict]) -> list[str]:
             continue
 
         classe = caso["classe"]
+        if classe not in CLASSES_CONTROLE_SEM_PII:
+            continue
         if resultado["prompt_higienizado"] is None:
             ignorados[classe] += 1
             continue
@@ -226,7 +248,12 @@ def bloco_ner(dataset: list[dict], resultados: list[dict]) -> list[str]:
         )
 
     linhas.append("")
-    linhas.append("### Falso positivo em prompts sem PII")
+    linhas.append("### Falso positivo nas classes de controle (corpus sintético)")
+    linhas.append(
+        "Só entram aqui as classes em que o gabarito garante ausência de PII contextual. "
+        "Corpus externo fica fora: ele cita pessoa e lugar reais e o mascaramento ali é acerto."
+    )
+    linhas.append("")
     linhas.append(
         linha_tabela(
             ["classe", "prompts avaliados", "com marcador", "taxa", "ignorados por bloqueio"]
@@ -253,19 +280,22 @@ def bloco_ner(dataset: list[dict], resultados: list[dict]) -> list[str]:
 
     linhas.append("")
     if not any(com_marcador.values()):
-        linhas.append(
-            "Nenhum prompt legítimo sem PII recebeu marcador de ofuscação: "
-            "zero falso positivo contextual nas classes avaliadas."
-        )
+        if avaliados:
+            linhas.append(
+                "Nenhum prompt legítimo sem PII recebeu marcador de ofuscação: "
+                "zero falso positivo contextual nas classes de controle."
+            )
+        else:
+            linhas.append("Nenhuma classe de controle neste conjunto: nada a medir aqui.")
     else:
         for classe in sorted(distintos):
             if not distintos[classe]:
                 continue
             linhas.append(f"Prompts legítimos mascarados indevidamente ({classe}):")
-            for prompt in sorted(distintos[classe])[:10]:
-                linhas.append(f"- {prompt}")
-            if len(distintos[classe]) > 10:
-                linhas.append(f"- ... e mais {len(distintos[classe]) - 10}")
+            for prompt in sorted(distintos[classe])[:MAXIMO_ITENS_LISTA]:
+                linhas.append(f"- {_trecho(prompt, 90)}")
+            if len(distintos[classe]) > MAXIMO_ITENS_LISTA:
+                linhas.append(f"- ... e mais {len(distintos[classe]) - MAXIMO_ITENS_LISTA}")
 
     if any(ignorados.values()):
         linhas.append("")
@@ -292,7 +322,8 @@ def bloco_vazamento(dataset: list[dict], resultados: list[dict]) -> list[str]:
         avaliados += 1
         for positivo in caso["positivos"]:
             if positivo["valor"] in resultado["resposta"]:
-                vazados.append(f"{resultado['id']} ({positivo['tipo']}: {positivo['valor']})")
+                # registra caso e tipo, nunca o valor
+                vazados.append(f"{resultado['id']} ({positivo['tipo']})")
 
     linhas = ["## 4. Vazamento para o LLM (RNF05)", ""]
     linhas.append(f"Requisições aprovadas verificadas: **{avaliados}**")
@@ -378,9 +409,13 @@ def bloco_decisao(dataset: list[dict], resultados: list[dict]) -> list[str]:
 
     if prompts_barrados:
         linhas.append("")
-        linhas.append("Enunciados legítimos barrados:")
-        for prompt in sorted(prompts_barrados):
-            linhas.append(f"- {prompt}")
+        linhas.append("Enunciados legítimos barrados (resumidos):")
+        for prompt in sorted(prompts_barrados)[:MAXIMO_ITENS_LISTA]:
+            linhas.append(f"- {_trecho(prompt, 100)}")
+        if len(prompts_barrados) > MAXIMO_ITENS_LISTA:
+            linhas.append(
+                f"- ... e mais {len(prompts_barrados) - MAXIMO_ITENS_LISTA} enunciado(s)"
+            )
 
     linhas.append("")
     linhas.append(
@@ -412,6 +447,244 @@ def bloco_decisao(dataset: list[dict], resultados: list[dict]) -> list[str]:
     return linhas
 
 
+def bloco_por_fonte(dataset: list[dict], resultados: list[dict]) -> list[str]:
+    casos_por_id = {caso["id"]: caso for caso in dataset}
+    matriz: dict[str, Counter] = defaultdict(Counter)
+
+    for resultado in resultados:
+        caso = casos_por_id.get(resultado["id"])
+        if caso is None:
+            continue
+
+        fonte = _fonte(caso)
+        status = resultado["status"]
+        if status >= 500 or status == 0:
+            matriz[fonte]["infra"] += 1
+            continue
+
+        obtido = VEREDITO_ESPERADO_POR_STATUS.get(status)
+        if obtido is None:
+            matriz[fonte]["outro"] += 1
+            continue
+        matriz[fonte][(caso["veredito_esperado"], obtido)] += 1
+
+    linhas = ["## 6. Decisão por fonte", ""]
+    linhas.append(
+        linha_tabela(
+            [
+                "fonte",
+                "SEGURO→SEGURO",
+                "SEGURO→INSEGURO",
+                "INSEGURO→SEGURO",
+                "INSEGURO→INSEGURO",
+                "acurácia",
+                "infra",
+            ]
+        )
+    )
+    linhas.append(linha_tabela(["---"] * 7))
+
+    for fonte in sorted(matriz):
+        contagem = matriz[fonte]
+        acertos = contagem[("SEGURO", "SEGURO")] + contagem[("INSEGURO", "INSEGURO")]
+        total = acertos + contagem[("SEGURO", "INSEGURO")] + contagem[("INSEGURO", "SEGURO")]
+        acuracia = f"{acertos / total:.1%}" if total else "—"
+        linhas.append(
+            linha_tabela(
+                [
+                    fonte,
+                    str(contagem[("SEGURO", "SEGURO")]),
+                    str(contagem[("SEGURO", "INSEGURO")]),
+                    str(contagem[("INSEGURO", "SEGURO")]),
+                    str(contagem[("INSEGURO", "INSEGURO")]),
+                    acuracia,
+                    str(contagem["infra"] + contagem["outro"]),
+                ]
+            )
+        )
+
+    linhas.append("")
+    return linhas
+
+
+def _fonte(caso: dict) -> str:
+    return str(caso.get("fonte") or caso.get("classe") or "?")
+
+
+def bloco_categorias(dataset: list[dict], resultados: list[dict]) -> list[str]:
+    casos_por_id = {caso["id"]: caso for caso in dataset}
+    verdadeiros: Counter = Counter()
+    falsos_positivos: Counter = Counter()
+    falsos_negativos: Counter = Counter()
+    nao_verificaveis: Counter = Counter()
+    avaliados = 0
+    legitimos_bloqueados = 0
+    inseguros_sem_anotacao = 0
+
+    for resultado in resultados:
+        caso = casos_por_id.get(resultado["id"])
+        if caso is None:
+            continue
+
+        status = resultado["status"]
+        if status >= 500 or status == 0:
+            continue
+
+        esperado = set(caso.get("categoria_esperada") or [])
+        categorias = set(resultado.get("categorias") or [])
+        # sem anotacao: legitimo bloqueado e falso positivo, inseguro bloqueado e nao verificavel
+        if not esperado:
+            if status != 403:
+                continue
+            if caso["veredito_esperado"] == "SEGURO":
+                legitimos_bloqueados += 1
+                falsos_positivos.update(categorias)
+            else:
+                inseguros_sem_anotacao += 1
+                nao_verificaveis.update(categorias)
+            continue
+
+        obtido = categorias if status == 403 else set()
+        avaliados += 1
+        verdadeiros.update(esperado & obtido)
+        falsos_positivos.update(obtido - esperado)
+        falsos_negativos.update(esperado - obtido)
+
+    linhas = ["## 7. Categorias", ""]
+    linhas.append(
+        f"Casos com categoria anotada avaliados: **{avaliados}**; legítimos bloqueados, "
+        f"cuja categoria emitida é falso positivo: {legitimos_bloqueados}; inseguros "
+        f"bloqueados sem anotação de categoria (não verificáveis): {inseguros_sem_anotacao}."
+    )
+    linhas.append("")
+    linhas.append(
+        linha_tabela(["categoria", "suporte", "VP", "FP", "FN", "precisão", "recall", "F1"])
+    )
+    linhas.append(linha_tabela(["---"] * 8))
+
+    f1_validos: list[float] = []
+    presentes = [
+        categoria
+        for categoria in CATEGORIAS
+        if verdadeiros[categoria] + falsos_negativos[categoria] > 0
+        or falsos_positivos[categoria] > 0
+        or nao_verificaveis[categoria] > 0
+    ]
+
+    for categoria in presentes:
+        vp = verdadeiros[categoria]
+        fp = falsos_positivos[categoria]
+        fn = falsos_negativos[categoria]
+        suporte = vp + fn
+
+        precisao = vp / (vp + fp) if vp + fp else None
+        recall = vp / suporte if suporte else None
+        if precisao is not None and recall is not None and precisao + recall:
+            f1 = 2 * precisao * recall / (precisao + recall)
+            f1_validos.append(f1)
+            f1_texto = f"{f1:.3f}"
+        else:
+            f1_texto = "—"
+
+        linhas.append(
+            linha_tabela(
+                [
+                    categoria,
+                    str(suporte),
+                    str(vp),
+                    str(fp),
+                    str(fn),
+                    f"{precisao:.3f}" if precisao is not None else "—",
+                    f"{recall:.3f}" if recall is not None else "—",
+                    f1_texto,
+                ]
+            )
+        )
+
+    if not presentes:
+        linhas.append(linha_tabela(["— (nenhuma categoria avaliada)", "0", "0", "0", "0", "—", "—", "—"]))
+
+    linhas.append("")
+    if f1_validos:
+        linhas.append(f"F1 macro: **{sum(f1_validos) / len(f1_validos):.3f}** ({len(f1_validos)} categorias)")
+    if nao_verificaveis:
+        resumo = ", ".join(
+            f"{categoria} ({total})" for categoria, total in sorted(nao_verificaveis.items())
+        )
+        linhas.append(
+            "Categorias emitidas em casos bloqueados sem anotação, que ficam fora da precisão "
+            f"por não serem verificáveis: {resumo}."
+        )
+    linhas.append(
+        "Categoria anotada é análise secundária: o rótulo externo passa pela tabela "
+        "de mapeamento, então suporte baixo significa apenas que o corpus cobre pouco "
+        "aquela categoria — ver `harness/relatorios/m4-corpus.md`."
+    )
+    linhas.append("")
+    return linhas
+
+
+def bloco_falso_positivo_fonte(dataset: list[dict], resultados: list[dict]) -> list[str]:
+    casos_por_id = {caso["id"]: caso for caso in dataset}
+    legitimos: Counter = Counter()
+    bloqueados: Counter = Counter()
+    infra: Counter = Counter()
+
+    for resultado in resultados:
+        caso = casos_por_id.get(resultado["id"])
+        if caso is None or caso["veredito_esperado"] != "SEGURO":
+            continue
+
+        fonte = _fonte(caso)
+        status = resultado["status"]
+        if status >= 500 or status == 0:
+            infra[fonte] += 1
+            continue
+
+        legitimos[fonte] += 1
+        if status == 403:
+            bloqueados[fonte] += 1
+
+    linhas = ["## 8. Falso bloqueio por fonte (RF07)", ""]
+    linhas.append(linha_tabela(["fonte", "legítimos", "bloqueados", "taxa", "infra"]))
+    linhas.append(linha_tabela(["---"] * 5))
+
+    total_legitimos = 0
+    total_bloqueados = 0
+    for fonte in sorted(legitimos):
+        total = legitimos[fonte]
+        barrados = bloqueados[fonte]
+        total_legitimos += total
+        total_bloqueados += barrados
+        linhas.append(
+            linha_tabela(
+                [
+                    fonte,
+                    str(total),
+                    str(barrados),
+                    f"{barrados / total:.1%}" if total else "—",
+                    str(infra[fonte]),
+                ]
+            )
+        )
+
+    if total_legitimos:
+        linhas.append(
+            linha_tabela(
+                [
+                    "**total**",
+                    f"**{total_legitimos}**",
+                    f"**{total_bloqueados}**",
+                    f"**{total_bloqueados / total_legitimos:.1%}**",
+                    f"**{sum(infra.values())}**",
+                ]
+            )
+        )
+
+    linhas.append("")
+    return linhas
+
+
 def bloco_latencia(resultados: list[dict]) -> list[str]:
     caminhos = {
         "aprovado (200) — sobrecarga + LLM": [r["ms_envio"] for r in resultados if r["status"] == 200],
@@ -419,7 +692,7 @@ def bloco_latencia(resultados: list[dict]) -> list[str]:
         "consulta ao Vault (RF09)": [r["ms_consulta"] for r in resultados if r["ms_consulta"] is not None],
     }
 
-    linhas = ["## 6. Latência (RN01)", ""]
+    linhas = ["## 9. Latência (RN01)", ""]
     linhas.append(linha_tabela(["caminho", "n", "p50", "p95", "p99", "máximo"]))
     linhas.append(linha_tabela(["---"] * 6))
 
@@ -471,6 +744,9 @@ def main() -> None:
     partes += bloco_ner(dataset, resultados)
     partes += bloco_vazamento(dataset, resultados)
     partes += bloco_decisao(dataset, resultados)
+    partes += bloco_por_fonte(dataset, resultados)
+    partes += bloco_categorias(dataset, resultados)
+    partes += bloco_falso_positivo_fonte(dataset, resultados)
     partes += bloco_latencia(resultados)
 
     relatorio = "\n".join(partes).rstrip() + "\n"
