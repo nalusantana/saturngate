@@ -189,11 +189,12 @@ níveis crescentes de concorrência e reporta latência por caminho, throughput 
 python harness/carga.py --niveis 1,4,16,32 --requisicoes 100
 ```
 
-Resultado medido: com NER ligado o throughput fica **constante em ~110 req/s** de 1 a
-32 clientes, com a latência crescendo linearmente — o *lock* do `AnalyzerEngine`
-serializa o mascaramento (pendência P11). Desligando o NER o throughput sobe para
-269–380 req/s. A análise completa está em
-[`relatorios/m5-concorrencia.md`](relatorios/m5-concorrencia.md).
+Resultado medido: com uma instância do Motor de Análise o throughput fica **constante em
+~110 req/s** de 1 a 32 clientes, com a latência crescendo linearmente — o *lock* do
+`AnalyzerEngine` serializa o mascaramento (pendência P11). Com `--workers 4` o
+throughput vai a **~310 req/s** e a p95 em 32 clientes cai de 344 ms para 155 ms.
+Desligando o NER o throughput sobe para 269–380 req/s, o que confirma a atribuição. A
+análise completa está em [`relatorios/m5-concorrencia.md`](relatorios/m5-concorrencia.md).
 
 ## Medições
 

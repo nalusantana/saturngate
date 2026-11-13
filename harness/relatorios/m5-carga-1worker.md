@@ -6,10 +6,10 @@ Gateway: `http://127.0.0.1:8080` · carga fixa de 4 prompts alternando aprovado 
 
 | clientes | requisições | throughput (req/s) | aprovado p50 | aprovado p95 | aprovado p99 | bloqueado p50 | bloqueado p95 | bloqueado p99 | erros |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 100 | 111.5 | 8.7 ms | 10.9 ms | 11.3 ms | 8.8 ms | 10.5 ms | 10.7 ms | 0 |
-| 4 | 400 | 112.7 | 35.6 ms | 39.2 ms | 40.2 ms | 35.2 ms | 39.1 ms | 40.6 ms | 0 |
-| 16 | 1600 | 115.0 | 138.0 ms | 146.9 ms | 161.8 ms | 137.7 ms | 148.2 ms | 202.6 ms | 0 |
-| 32 | 3200 | 103.0 | 312.7 ms | 332.1 ms | 382.7 ms | 312.4 ms | 331.7 ms | 378.6 ms | 0 |
+| 1 | 100 | 108.0 | 9.5 ms | 12.2 ms | 12.7 ms | 8.5 ms | 10.1 ms | 10.3 ms | 0 |
+| 4 | 400 | 113.0 | 34.4 ms | 39.5 ms | 50.4 ms | 34.1 ms | 38.5 ms | 46.5 ms | 0 |
+| 16 | 1600 | 113.0 | 138.3 ms | 165.7 ms | 180.4 ms | 138.2 ms | 167.8 ms | 181.7 ms | 0 |
+| 32 | 3200 | 102.8 | 317.4 ms | 344.1 ms | 405.9 ms | 318.3 ms | 343.6 ms | 397.1 ms | 0 |
 
 O caminho bloqueado não aciona o LLM, então seus percentis medem a sobrecarga do
 middleware. O caminho aprovado soma essa sobrecarga ao tempo do `mock-llm`, que não

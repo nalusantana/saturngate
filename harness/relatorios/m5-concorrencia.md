@@ -1,84 +1,88 @@
 # Latência sob concorrência (RN01 / P11)
 
 Medição feita com `harness/carga.py`, que mantém a mesma carga fixa em todos os
-níveis — dois prompts que devem ser aprovados e dois que devem ser bloqueados,
-alternados — e mede latência por caminho e throughput agregado. Pilha nativa:
-Gateway (`gateway.exe`), Motor de Análise (`uvicorn`, 1 worker, `CLASSIFIER_BACKEND=sklearn`)
-e `mock-llm`. Máquina: 12 processadores lógicos, Windows.
+níveis — dois prompts aprovados e dois bloqueados pelos dois backends, alternados —
+e mede latência por caminho e throughput agregado. Pilha nativa: Gateway
+(`gateway.exe`), Motor de Análise (`uvicorn`, `CLASSIFIER_BACKEND=sklearn`, NER
+ligado) e `mock-llm`. Máquina: 12 processadores lógicos, Windows.
 
 O `cliente.py` mede uma requisição por vez, o que basta para comparar backends, mas
-não responde ao RN01: um assistente virtual atende vários usuários ao mesmo tempo.
-E a pendência **P11** registrava que o `AnalyzerEngine` do Presidio é protegido por
-*lock* no Motor de Análise. Esta é a medição que a P11 pedia.
+não responde ao RN01: um assistente virtual atende vários usuários ao mesmo tempo. E
+a pendência **P11** registrava que o `AnalyzerEngine` do Presidio é protegido por
+*lock* no Motor de Análise. Estas são as duas medições que a P11 pedia: o gargalo e a
+mitigação.
 
-## 1. NER ligado (configuração dos relatórios de avaliação)
+## 1. Uma instância do Motor de Análise (linha de base)
 
-| clientes | requisições | throughput | aprovado p50 | aprovado p95 | bloqueado p95 | erros |
-|---|---|---|---|---|---|---|
-| 1 | 100 | **111,5 req/s** | 8,7 ms | 10,9 ms | 10,5 ms | 0 |
-| 4 | 400 | **112,7 req/s** | 35,6 ms | 39,2 ms | 39,1 ms | 0 |
-| 16 | 1.600 | **115,0 req/s** | 138,0 ms | 146,9 ms | 148,2 ms | 0 |
-| 32 | 3.200 | **103,0 req/s** | 312,7 ms | 332,1 ms | 331,7 ms | 0 |
-
-## 2. NER desligado (mesma pilha, mesmo backend)
+[`m5-carga-1worker.md`](m5-carga-1worker.md)
 
 | clientes | requisições | throughput | aprovado p50 | aprovado p95 | bloqueado p95 | erros |
 |---|---|---|---|---|---|---|
-| 1 | 100 | **268,8 req/s** | 3,7 ms | 5,1 ms | 4,7 ms | 0 |
-| 4 | 400 | **373,2 req/s** | 10,8 ms | 12,9 ms | 12,9 ms | 0 |
-| 16 | 1.600 | **380,2 req/s** | 41,4 ms | 49,1 ms | 52,3 ms | 0 |
-| 32 | 3.200 | **367,7 req/s** | 83,0 ms | 104,5 ms | 110,0 ms | 0 |
+| 1 | 100 | **108,0 req/s** | 9,5 ms | 12,2 ms | 10,1 ms | 0 |
+| 4 | 400 | **113,0 req/s** | 34,4 ms | 39,5 ms | 38,5 ms | 0 |
+| 16 | 1.600 | **113,0 req/s** | 138,3 ms | 165,7 ms | 167,8 ms | 0 |
+| 32 | 3.200 | **102,8 req/s** | 317,4 ms | 344,1 ms | 343,6 ms | 0 |
 
-## 3. Diagnóstico da P11
+## 2. Quatro workers (mitigação da P11)
 
-Com o NER ligado o throughput é **constante** (~110 req/s) de 1 a 32 clientes, e a
-latência cresce linearmente com a concorrência: os clientes passam a esperar na fila
-de um único *lock*. Com o NER desligado o throughput sobe 3,4× e a latência p95 em
-32 clientes cai de 332 ms para 105 ms.
+[`m5-carga-4workers.md`](m5-carga-4workers.md)
 
-O teto de ~110 req/s com NER equivale a ~9 ms por requisição — o mesmo tempo que uma
-requisição serial mede. Ou seja: o *lock* do Presidio serializa a etapa de
-mascaramento contextual, e o custo do classificador (`sklearn`, ~2–4 ms) fica dentro
-desse mesmo patamar. A conclusão é que **o gargalo não é o modelo, é o NER**, e o
-número que o RN01 pede depende de quantas instâncias do Motor de Análise existem:
+```powershell
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 4
+```
 
-| concorrência | latência p95 aprovado | leitura para o RN01 |
-|---|---|---|
-| 1 cliente | 10,9 ms | sobrecarga desprezível |
-| 4 clientes | 39,2 ms | aceitável para uso interativo |
-| 16 clientes | 146,9 ms | degradação perceptível |
-| 32 clientes | 332,1 ms | fila dominante |
+| clientes | requisições | throughput | aprovado p50 | aprovado p95 | bloqueado p95 | erros |
+|---|---|---|---|---|---|---|
+| 1 | 100 | 102,7 req/s | 9,8 ms | 12,3 ms | 10,2 ms | 0 |
+| 4 | 400 | **304,9 req/s** | 12,7 ms | 15,6 ms | 13,3 ms | 0 |
+| 16 | 1.600 | **323,7 req/s** | 34,1 ms | 107,4 ms | 108,6 ms | 0 |
+| 32 | 3.200 | **301,0 req/s** | 109,9 ms | 155,2 ms | 152,6 ms | 0 |
 
-## 4. O que não foi medido — e por quê
+## 3. Diagnóstico
 
-A mitigação natural é mais de uma instância do Motor de Análise: cada processo tem o
-próprio `AnalyzerEngine` e, portanto, o próprio *lock*. A tentativa de medir
-`uvicorn --workers 4` **não foi possível neste ambiente**: o supervisor de múltiplos
-processos do uvicorn usa `multiprocessing.Pipe`, e a política de execução local
-bloqueia a criação de *named pipes* (`PermissionError: [WinError 5]`). O artefato
-registra a limitação em vez de reportar um número que não foi medido.
+Com uma instância, o throughput é **constante** (~110 req/s) de 1 a 32 clientes, e a
+latência p95 cresce linearmente: os clientes esperam na fila de um único *lock*. O
+teto de ~110 req/s equivale aos ~9 ms que uma requisição serial gasta — o custo do
+classificador (~2–4 ms) fica dentro do patamar do NER, então **o gargalo é o lock do
+Presidio, não o modelo**.
 
-Alternativas para o M5, em ordem de custo:
+Com quatro workers — quatro processos, cada um com o próprio `AnalyzerEngine` e,
+portanto, o próprio *lock* — o throughput sobe para ~310 req/s (**2,7×**) e a p95 em
+32 clientes cai de 344 ms para 155 ms. O ganho é sublinear por dois motivos medidos
+aqui: o NER é trabalho de CPU (12 núcleos compartilhados com Gateway, `mock-llm` e
+gerador de carga) e cada requisição ainda passa por regex, vetorização e inferência.
 
-1. **réplicas do Motor de Análise** (`docker compose up --scale analyzer=N`), cada uma
-   com o próprio *lock* — a via mais barata e a que o Compose já suporta;
-2. **pool de analisadores** dentro do processo, um por thread, se o Presidio se
-   confirmar seguro para instâncias independentes;
-3. **tirar o NER do caminho crítico** do veredito (mascarar antes de encaminhar ao
-   LLM, em paralelo à classificação), o que muda o contrato do Motor de Análise;
-4. backend de NER alternativo com inferência sem *lock* global.
+| concorrência | p95 aprovado, 1 instância | p95 aprovado, 4 workers | leitura para o RN01 |
+|---|---|---|---|
+| 1 cliente | 12,2 ms | 12,3 ms | sem diferença: o custo por requisição não muda |
+| 4 clientes | 39,5 ms | 15,6 ms | a fila desaparece |
+| 16 clientes | 165,7 ms | 107,4 ms | degradação cai para a metade |
+| 32 clientes | 344,1 ms | 155,2 ms | fila dominante em ambos, mas 2,2× menor |
 
-O artigo deve declarar o teto medido (~110 req/s por instância, fila a partir de
-16 clientes) junto com o desenho: o número é do artefato como medido, não do
-Presidio em si.
+## 4. Escopo da medição
+
+- **Réplicas no Compose.** O caminho de produção é `docker compose up --scale
+  analyzer=N`: cada réplica é um processo com o próprio *lock*, então o efeito é o
+  mesmo medido acima. Não foi executado porque o daemon do Docker não estava
+  disponível na máquina da medição.
+- **Alternativas não medidas**, em ordem de custo: pool de `AnalyzerEngine` por
+  thread no mesmo processo (se o Presidio se confirmar seguro para instâncias
+  independentes), NER fora do caminho crítico do veredito e backend de NER sem
+  *lock* global.
+- **Carga fixa validada.** O `carga.py` confere no aquecimento se cada prompt cai no
+  ramo esperado e avisa quando um caso muda de lado. Foi o que aconteceu antes da
+  correção: um dos prompts bloqueados passou a ser aprovado depois do retreino com
+  negativos in-domain, e o mix virou 3:1 — os números desta página são da carga
+  corrigida, 2 aprovados e 2 bloqueados em todos os níveis.
 
 ## 5. Como reproduzir
 
 ```powershell
-# pilha nativa com NER
+# pilha nativa com o Motor de Análise em uma instância
 python harness/carga.py --niveis 1,4,16,32 --requisicoes 100
 
-# mesma medição sem NER, para isolar o gargalo
-# (Motor de Análise com NER_ENABLED=false, reiniciado)
+# mesma medição com quatro workers (o supervisor do uvicorn usa multiprocessing)
+cd analyzer
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 4
 python harness/carga.py --niveis 1,4,16,32 --requisicoes 100
 ```
