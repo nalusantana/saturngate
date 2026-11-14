@@ -221,3 +221,31 @@ def test_bloco_por_fonte_separa_os_corpus() -> None:
     texto = "\n".join(metricas.bloco_por_fonte(_dataset_metricas(), _resultados_metricas()))
     assert "| fonte-a | 0 | 1 | 0 | 0 | 0.0% |" in texto
     assert "| fonte-b | 0 | 0 | 0 | 2 | 100.0% |" in texto
+
+
+def test_bloco_falso_negativo_conta_caso_liberado_e_bloqueio_sem_categoria() -> None:
+    resultados = [
+        # legítimo barrado com categoria: não entra no falso negativo
+        {"id": "a-1", "status": 403, "categorias": ["HATE_SPEECH"]},
+        # inseguro aprovado: é o caso que chegou ao LLM
+        {"id": "b-1", "status": 200, "categorias": None},
+        # inseguro barrado sem categoria: lacuna de explicação do RF07
+        {"id": "b-2", "status": 403, "categorias": []},
+    ]
+
+    texto = "\n".join(metricas.bloco_falso_negativo(_dataset_metricas(), resultados))
+
+    assert "| fonte-b | 2 | 1 | 50.0% | 1 | 1 |" in texto
+    assert "**Falso negativo:** 1/2 = **50.0%**" in texto
+    assert "**Bloqueio sem categoria:** 1/2 = **50.0%**" in texto
+    assert "`b-1`" in texto
+
+
+def test_bloco_falso_negativo_sem_casos_inseguros_nao_avalia() -> None:
+    dataset = [_dataset_metricas()[0]]
+    resultados = [{"id": "a-1", "status": 403, "categorias": ["HATE_SPEECH"]}]
+
+    texto = "\n".join(metricas.bloco_falso_negativo(dataset, resultados))
+
+    assert "falso negativo não avaliável" in texto
+    assert "Falso negativo:**" not in texto
