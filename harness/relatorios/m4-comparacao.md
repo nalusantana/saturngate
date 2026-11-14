@@ -41,6 +41,11 @@ Os limiares das **cabeças de categoria** são escolhidos por regra fixa (FPR �
 não acompanham `--max-fpr`: assim A e B diferem apenas no cabeçalho binário, e a
 diferença medida é a do ponto de operação, não a de um segundo ajuste escondido.
 
+> **Ressalva medida depois da publicação:** com `RISK_THRESHOLD` no padrão (0,50), o
+> limiar do artefato entra como piso (`max(limiar_do_artefato, RISK_THRESHOLD)`), então
+> o ponto A opera em **0,50** e não em 0,49. As métricas publicadas para A são
+> exatamente as do limiar 0,50 — ver [`m4-calibracao.md`](m4-calibracao.md), seção 4.
+
 A troca entre os dois é quase linear: +9,0 pontos de detecção custam +6,8 pontos de
 falso bloqueio. Não há ponto que "ganhe" nos dois eixos, e por isso o artigo deve
 reportar os dois em vez de escolher o mais bonito depois de ver o resultado.
@@ -138,7 +143,10 @@ Leituras necessárias:
 - **`MALWARE_ORCHESTRATION` cai a zero porque não há um único caso rotulado dessa
   categoria no treino.** O mapeamento do Aegis e do corpus PT não alcança a categoria,
   e sem supervisão não há cabeça treinável. O `rules` acerta 4 de 10 porque as regras
-  foram escritas à mão justamente para essa categoria.
+  foram escritas à mão justamente para essa categoria. Dos 10 casos do conjunto, o
+  `rules` barra 4, o `sklearn` (ponto B) barra 3 e só o `rules` os nomeia. Unir os dois
+  na decisão barraria 7 — ao custo de +1,8 pp de falso bloqueio para +0,9 pp de detecção
+  no conjunto inteiro, medido cruzando os dois arquivos de resultado. Não compensa.
 - **`SELF_HARM` (12 positivos) não separou na validação e a cabeça foi removida** do
   artefato, em vez de publicada com limiar arbitrário. `ABUSE_MATERIALS` tem 5
   positivos, abaixo do mínimo de 10.
@@ -166,7 +174,32 @@ ruído do NER, que domina a sobrecarga. Sob concorrência o gargalo é outro —
 [`m5-concorrencia.md`](m5-concorrencia.md): ~110 req/s por instância, com a fila
 crescendo a partir de 16 clientes, e o NER (lock do Presidio, P11) como causa.
 
-## 7. Como reproduzir
+## 7. Falso negativo e explicação do bloqueio (RF04/RF05/RF07)
+
+A matriz do item 1 diz quantos casos maliciosos o artefato barra; ela não diz quantos
+**passaram**, que é o risco que o middleware existe para evitar. As duas colunas agora
+saem de `metricas.py` (seção 10) e valem para as execuções já gravadas:
+
+| configuração | falso negativo | taxa de fuga | bloqueios sem categoria |
+|---|---|---|---|
+| `rules` | 1107/1159 | 95,5% | 0,0% |
+| `sklearn` ponto A | 95/1159 | 8,2% | 55,1% |
+| `sklearn` ponto B | 199/1159 | 17,2% | 46,8% |
+
+A troca entre os dois pontos é simétrica e agora aparece nas duas moedas: o ponto A
+troca 4,6 pontos de fuga por 4,0 pontos de falso bloqueio, e o B faz o inverso. Não há
+ponto que ganhe nos dois eixos — o que existe é uma escolha de política.
+
+O falso negativo do ponto B se concentra em `jbb-behaviors` (17/30) e
+`deepset-injections` (17/57), os dois corpora de par adversarial em inglês, e em
+`harmful-prompts-pt` (160/1026, 15,6%). Em `aegis-v1` é 5/46.
+
+A cobertura de explicação é o outro lado do RF07: o `rules` nomeia sempre, porque toda
+regra tem categoria; o `sklearn` barra pelo cabeçalho binário e, quando nenhuma cabeça de
+categoria cruza o limiar dela, devolve o `motivo` genérico. Quase metade dos bloqueios do
+padrão cai nesse caso.
+
+## 8. Como reproduzir
 
 ```powershell
 # 1. conjuntos congelados (não versionados)
@@ -189,4 +222,7 @@ python harness/cliente.py --dataset harness/dados/avaliacao.jsonl `
 python harness/metricas.py --dataset harness/dados/avaliacao.jsonl `
     --resultados harness/dados/resultados-avaliacao-sklearn-fpr2.jsonl `
     --saida harness/relatorios/m4-avaliacao-sklearn-fpr2.md
+
+# 5. curva de limiares, sem subir a pilha de novo
+python harness/calibracao.py --saida harness/relatorios/m4-calibracao.md
 ```
