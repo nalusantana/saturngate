@@ -19,8 +19,10 @@ AVAILABLE_BACKENDS: tuple[str, ...] = (
 )
 
 _STUB_MESSAGE = (
-    "O backend CLASSIFIER_BACKEND={name!r} ainda nao esta implementado. "
-    "Ele sera entregue no M4.5; use CLASSIFIER_BACKEND=rules ou sklearn."
+    "O backend CLASSIFIER_BACKEND={name!r} esta fora do escopo do artefato (decisao D11): "
+    "a regra declarada antes do M4 era adotar o transformer apenas se o baseline nao bastasse, "
+    "e o baseline sklearn entregou 88,7% de acuracia com 82,8% de deteccao no conjunto "
+    "congelado. Use CLASSIFIER_BACKEND=rules ou sklearn."
 )
 
 

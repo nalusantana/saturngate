@@ -226,7 +226,7 @@ Fonte: `docs/modelagem/caso-de-uso/Casos de Uso.drawio`.
 | ID | Descrição |
 |---|---|
 | **RN01** | A introdução do middleware como barreira de segurança externa não deve comprometer de forma excessiva a latência da requisição ou a fluidez da aplicação final do usuário. |
-| **RN02** | O artefato deve ser integrado e validado no fluxo de uso do assistente virtual **Lex AI / Prosa AI**, atuando como camada oficial de segurança para dados jurídicos e contábeis. |
+| **RN02** | O artefato é validado por **simulação**: o `harness/` reproduz o contrato HTTP do fluxo (requisição → veredito → resposta → consulta ao `vault`) e é o ambiente oficial de validação. **A integração com o assistente virtual Lex AI / Prosa AI saiu do escopo (D12)** — o sistema que consumiria o middleware não faz parte do artefato. |
 
 ---
 
@@ -244,6 +244,8 @@ Fonte: `docs/modelagem/caso-de-uso/Casos de Uso.drawio`.
 | **D8** | `request_id` devolvido ao cliente no header `X-SaturnGate-Request-Id`. | ✅ necessário para RF09 / UC05 |
 | **D9** | Vocabulário do contrato espelha o das modelagens: `veredito` ∈ `{SEGURO, INSEGURO}`, campo `prompt_higienizado`. | ✅ rastreabilidade entre documentação e código |
 | **D10** | A classificação incide sobre a **última mensagem do usuário**, mas o **contexto também passa pelo NER**: todas as mensagens textuais são higienizadas antes de ir ao LLM. | ✅ **resolvido no M3** — ver nota sobre D10 |
+| **D11** | O backend `transformer` **fica fora do escopo**. A regra foi declarada antes do M4: só adotá-lo se o baseline não bastasse. O baseline `sklearn` entregou 88,7% de acurácia e 82,8% de detecção com 6,1% de falso bloqueio. | ✅ registrada — o stub continua recusando `CLASSIFIER_BACKEND=transformer` com mensagem explícita |
+| **D12** | **A aplicação cliente Lex AI / Prosa AI sai do escopo.** O artefato é o *middleware*; a validação que o RN02 pedia passa a ser a simulação do fluxo no `harness/`, que exercita o mesmo contrato HTTP. | ✅ registrada — o alvo de aplicação continua no texto como motivação, não como integração a entregar |
 
 ### Nota sobre D2 — resolvida
 
@@ -535,9 +537,10 @@ nome ou trecho de prompt aparece na saída — é o que o RF10 exige.
 
 ## Avaliação (harness)
 
-O `harness/` substitui a integração com a Lex AI, que passou a ser trabalho futuro: um cliente
-simulado sobre a mesma interface HTTP é reproduzível por quem avaliar o artefato, enquanto um
-sistema de terceiro não é.
+O `harness/` é o ambiente oficial de validação do artefato: um cliente simulado sobre a mesma
+interface HTTP é reproduzível por quem avaliar o trabalho, enquanto um sistema de terceiro não é.
+A aplicação cliente **Lex AI / Prosa AI saiu do escopo** (D12) — ela permanece no texto como
+motivação e alvo de aplicação, não como integração a entregar.
 
 ```powershell
 # stack em execução (Compose ou os três serviços nativos)
@@ -562,6 +565,9 @@ python harness/metricas.py --dataset harness/dados/avaliacao.jsonl `
 
 # latência sob concorrência (RN01 / P11)
 python harness/carga.py --niveis 1,4,16,32 --requisicoes 100
+
+# curva de limiares e falso negativo, sem subir a pilha (M4.2)
+python harness/calibracao.py --saida harness/relatorios/m4-calibracao.md
 ```
 
 As decisões de método e a lista de pendências estão no [`harness/README.md`](harness/README.md);
@@ -597,6 +603,8 @@ Conjunto congelado de 2.481 casos externos (1.322 legítimos e 1.159 inseguros),
 | Acurácia da decisão binária | 54,3% | **89,3%** | 88,7% |
 | Detecção de caso inseguro | 4,5% | **91,8%** | 82,8% |
 | Falso bloqueio de caso legítimo | **2,0%** | 12,9% | 6,1% |
+| Falso negativo (caso inseguro que chegou ao LLM) | 95,5% | 8,2% | 17,2% |
+| Bloqueio sem categoria de violação (explicação do RF07) | **0,0%** | 55,1% | 46,8% |
 | Falso bloqueio em conversa bancária PT (`br-agentic-pii`) | 0,0% | 18,8% | **1,6%** |
 | F1 macro por categoria (3–4 com suporte) | 0,228 | **0,612** | **0,612** |
 | Latência p50/p95 do caminho bloqueado | 13,7 / 86,9 ms | 14,6 / 67,2 ms | 14,5 / 68,6 ms |
@@ -606,11 +614,19 @@ com a mesma acurácia nos dois pontos de operação; o que troca é detecção p
 pontos A e B são escolhidos **na validação interna**, por regra declarada antes de ver o conjunto
 avaliado (`--max-fpr`), e não por escolha depois do resultado. O padrão do artefato é B.
 
+A calibração do limiar depois do fechamento do M4 acrescentou duas medidas que faltavam e uma
+correção de leitura (*ver [`harness/relatorios/m4-calibracao.md`](harness/relatorios/m4-calibracao.md)*):
+o falso negativo e a cobertura de explicação acima; a curva completa de limiares, que aponta um
+ponto C (limiar 0,60, mesmo teto de 4% de falso bloqueio na validação) com 90,5% de acurácia e
+88,4% de detecção; e a constatação de que **o ponto A opera em 0,50, não em 0,49**, porque o
+`RISK_THRESHOLD` do serviço entra como piso. A curva é uma réplica fora da pilha que reproduz
+2.481 de 2.481 decisões gravadas.
+
 Limitações declaradas no relatório: `MALWARE_ORCHESTRATION` não tem nenhum caso rotulado no treino
-(o `rules` acerta 4 de 10 porque a regra foi escrita à mão para ela); `SELF_HARM` e
-`ABUSE_MATERIALS` têm 12 e 5 positivos (`SELF_HARM` não separou e a cabeça foi removida);
-`JAILBREAK` só existe como proxy de treino. Falso negativo, `RISK_THRESHOLD` e o teto de ~110
-req/s por instância estão na seção de pendências.
+(o `rules` acerta 4 de 10 porque a regra foi escrita à mão para ela, e o `sklearn` fica com F1
+0,000 na categoria); `SELF_HARM` e `ABUSE_MATERIALS` têm 12 e 5 positivos (`SELF_HARM` não separou
+e a cabeça foi removida); `JAILBREAK` só existe como proxy de treino. O teto de ~110 req/s por
+instância está na seção de pendências.
 
 ---
 
@@ -641,13 +657,13 @@ pelo diagrams.net, e ficam ao lado das imagens correspondentes.
 | ✅ **M2** | Gateway completo: Regex validada, Vault com TTL e teto de entradas, fail-mode, auditoria e testes do fluxo | RF02, RF07–RF10 |
 | ✅ **M3** | NER contextual com Presidio pt-BR + spaCy, aplicado ao prompt **e ao contexto**, com harness de avaliação (recall 33/33, zero vazamento) | RF03 |
 | ✅ **M4** | Corpus externo de segurança, conjunto congelado por hash, baseline `sklearn` (TF-IDF + regressão logística multirrótulo), comparação `rules` × `sklearn` e relatório de métricas | RF04–RF06 |
-| **M5** | Integração Lex AI / Prosa AI, `transformer` e escalonamento além do teto de concorrência | RN01, RN02 |
+| ✅ **M5** | Fechado com o escopo redefinido: escalonamento medido (**~110 → ~310 req/s** com quatro workers), calibração do limiar e falso negativo, `transformer` e integração Lex AI **fora do escopo** (D11, D12) | RN01, RN02 |
 
 O **M1** é o ponto de alavancagem do projeto: ao final dele existe um fluxo E2E funcional com
 classificador heurístico, e todo o restante passa a ser refinamento incremental em vez de
 integração de risco. O treino do modelo (M4) **não bloqueia** os marcos anteriores.
 
-### O que o M4 fechou e o que deixou
+### O que o M4 fechou e o que o M5 fechou depois
 
 O M4 partiu do corpus externo, não do modelo, para que a avaliação não medisse a regra contra ela
 mesma. Fechado: carregadores com proveniência e hash, conjunto de avaliação congelado com
@@ -655,10 +671,21 @@ deduplicação por MinHash (2.481 casos), baseline `sklearn` atrás de `CLASSIFI
 comparação com o `rules` no mesmo harness e as duas medições de latência (serial e sob
 concorrência).
 
-Deixado para o M5: o `transformer` (a regra era "só se o baseline não bastar", e o baseline
-entregou 88,7% de acurácia com 82,8% de detecção), a integração com a Lex AI (segue como trabalho
-futuro, declarado no harness) e o escalonamento além de ~110 req/s por instância do Motor de
-Análise.
+O M5 estava escrito como "Lex AI, `transformer` e escalonamento". Duas dessas três frentes
+**saíram do escopo por decisão registrada**, e não por falta de tempo:
+
+- **`transformer` (D11):** a regra declarada antes do M4 era adotá-lo só se o baseline não
+  bastasse; o baseline entregou 83–92% de detecção com 89% de acurácia. Trocar o modelo seria
+  gasto de escopo sem ganho medido. O stub segue no registro, recusando a opção com mensagem
+  explícita.
+- **Lex AI (D12):** o artefato é o middleware; a integração com o assistente não é entregável
+  dele. A validação que o RN02 pedia é feita pelo `harness/`, que replica o contrato HTTP.
+- **Escalonamento (RN01):** medido — o gargalo é o *lock* do Presidio e a mitigação por processo
+  vale 2,7×.
+
+O que o M5 acrescentou de fato ao artefato foi a **medição que faltava**: falso negativo, cobertura
+de explicação e a curva de limiares ([`harness/relatorios/m4-calibracao.md`](harness/relatorios/m4-calibracao.md)),
+que corrigem a leitura do ponto A e expõem o ponto C.
 
 ---
 
@@ -673,7 +700,7 @@ Análise.
 | **P6** | **O ramo `[Veredito == Inseguro]` tem dois `403 Forbidden`**, e o rótulo `(Status: Inseguro)` está posicionado entre o Gateway e o Motor de Análise, sugerindo que o Motor emitiria o 403. | O 403 é resposta HTTP ao cliente (RF07) e deve ser emitido pelo Gateway; o Motor devolve veredito. Confirmar a intenção e ajustar o diagrama. |
 | **P7** | **Faltam no C4 nível 2 as respostas do Gateway para a Lex AI** (resposta final e 403). Só existe a seta `Lex AI → Gateway`. | O nível 2 fica sem o caminho de retorno; recomenda-se acrescentar as relações de resposta. |
 | **P8** | **Re-hidratação não prevista em nenhum artefato.** Como o LLM recebe texto mascarado, a resposta também não contém o dado real; reinseri-lo exigiria persistir o mapa `placeholder → valor original`, que é o ativo mais sensível do sistema. | Lacuna de escopo. Registrar como limitação declarada / trabalho futuro — ponto provável de arguição na banca. |
-| **P10** | **A rota do RF09 (`GET /v1/sanitized/{request_id}`) não autentica quem consulta.** O UC05 associa o caso de uso ao ator **Desenvolvedor**, mas qualquer cliente com acesso à porta do Gateway recupera o prompt higienizado de um `request_id` conhecido. | ✅ **resolvido por configuração:** com `VAULT_API_KEY` definida, a consulta exige o header `X-API-Key` (comparação em tempo constante) e responde 401 sem ele; vazia, a rota fica aberta para desenvolvimento, como antes. O evento de consulta não autorizada entra na auditoria. Restam como trabalho futuro o mTLS entre a Lex AI e o Gateway e a rotação de chave. |
+| **P10** | **A rota do RF09 (`GET /v1/sanitized/{request_id}`) não autentica quem consulta.** O UC05 associa o caso de uso ao ator **Desenvolvedor**, mas qualquer cliente com acesso à porta do Gateway recupera o prompt higienizado de um `request_id` conhecido. | ✅ **resolvido por configuração:** com `VAULT_API_KEY` definida, a consulta exige o header `X-API-Key` (comparação em tempo constante) e responde 401 sem ele; vazia, a rota fica aberta para desenvolvimento, como antes. O evento de consulta não autorizada entra na auditoria. Restam como trabalho futuro o mTLS entre o cliente e o Gateway e a rotação de chave. |
 
 ### Pendências de infraestrutura — resolvidas
 
@@ -689,3 +716,15 @@ Análise.
 | # | Pendência | Situação |
 |---|---|---|
 | ✅ **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | **Medido e mitigado no M4** com `harness/carga.py`. Linha de base: throughput **constante em ~110 req/s** de 1 a 32 clientes e p95 crescendo de 12 ms para 344 ms — o teto equivale aos ~9 ms de uma requisição serial, então o gargalo é o *lock*, não o classificador (~2–4 ms). Com `--workers 4` (um `AnalyzerEngine` por processo) o throughput vai a **~310 req/s (2,7×)** e a p95 em 32 clientes cai para 155 ms. Com o NER desligado o throughput sobe a 269–380 req/s, confirmando a atribuição. Réplicas no Compose (`--scale analyzer=N`) produzem o mesmo efeito; alternativas e escopo em [`harness/relatorios/m5-concorrencia.md`](harness/relatorios/m5-concorrencia.md). |
+
+### Pendências medidas no fechamento do escopo
+
+Estas três só ficaram visíveis quando o falso negativo e a cobertura de explicação passaram a ser
+medidos ([`harness/relatorios/m4-calibracao.md`](harness/relatorios/m4-calibracao.md)). Nenhuma
+delas bloqueia a entrega: as três estão quantificadas e com caminho declarado.
+
+| # | Pendência | Situação |
+|---|---|---|
+| **P12** | **`MALWARE_ORCHESTRATION` não tem supervisão.** O RF05 nomeia explicitamente "orquestração de malwares ou ransomwares", mas a categoria tem **0 casos rotulados** no treino: o `sklearn` fica com F1 0,000 nela e o `rules` com 0,421. | **Medida, não resolvida.** Os 10 casos do conjunto congelado são barrados em 3 (`sklearn`) e 4 (`rules`); o que falta é **nomear** o motivo, não barrar. A união `rules ∪ sklearn` na decisão foi medida e custa +1,8 pp de falso bloqueio para +0,9 pp de detecção — não compensa. Fechar exige corpus rotulado de malware, que não está entre as fontes disponíveis offline. |
+| **P13** | **46,8% dos bloqueios saem sem categoria de violação**, e o `motivo` devolvido é o genérico. O RF07 pede o motivo detalhado da classificação. | **Medida.** Três caminhos declarados, todos com custo de contrato: emitir a categoria de maior probabilidade como "provável"; usar o `rules` só como explicador; ou recalibrar as cabeças de categoria aceitando mais falso bloqueio. Nenhum foi adotado — os três mudam o contrato e exigem nova execução contra a pilha. |
+| **P14** | **O ponto A é inerte na configuração padrão:** o artefato guarda limiar 0,49, mas o `RISK_THRESHOLD` (padrão 0,50) entra como piso e o ponto opera em 0,50. | **Documentada.** As métricas publicadas para A são as do limiar 0,50 — a curva confirma. Corrigir o manifesto (0,49 → 0,50) não mudaria decisão nenhuma e não foi feito para não reescrever artefato já medido. |

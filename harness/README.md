@@ -179,6 +179,33 @@ in-domain, e os 5.047 prompts `adversarial_harmful` do corpus PT como proxy de
 de assistente jurídico; a segunda porque `JAILBREAK` não tem corpus de avaliação. As
 duas só treinam: o conjunto de avaliação continua estritamente externo.
 
+## Calibração e falso negativo (M4.2)
+
+Duas perguntas ficaram abertas no fechamento do M4: **quanto o artefato deixa passar** e
+**o que muda se o limiar mudar**. As duas se respondem sem repetir a execução contra a pilha.
+
+- O `metricas.py` ganhou a seção **10**: falso negativo por fonte (o caso inseguro que
+  chegou ao LLM) e a cobertura de explicação — bloqueio que sai sem categoria, que é o
+  RF07 pedindo motivo detalhado e recebendo o motivo genérico.
+- O `calibracao.py` reaplica o artefato sobre o conjunto congelado (`normalizar → TF-IDF →
+  cabeça binária e cabeças de categoria → base.decide`) e **confere** a decisão obtida
+  contra a execução gravada antes de publicar qualquer curva. A réplica reproduz 2.481 de
+  2.481 decisões, então a varredura é a decisão que a pilha tomaria, e não uma aproximação.
+
+No artefato padrão (ponto B), o falso negativo medido é **199/1159 = 17,2%** dos casos
+inseguros e **46,8%** dos bloqueios saem sem categoria. A curva completa, o ponto candidato
+C e a constatação de que o ponto A é inerte com o `RISK_THRESHOLD` no padrão estão em
+[`relatorios/m4-calibracao.md`](relatorios/m4-calibracao.md).
+
+```powershell
+# curva de limiares sem subir a pilha; grava o relatório
+python harness/calibracao.py --saida harness/relatorios/m4-calibracao.md
+
+# a seção 10 do metricas.py entra em qualquer relatório de execução
+python harness/metricas.py --dataset harness/dados/avaliacao.jsonl `
+    --resultados harness/dados/resultados-avaliacao-sklearn-fpr2.jsonl
+```
+
 ## Carga concorrente (RN01 / P11)
 
 O `cliente.py` mede uma requisição por vez, o que não responde ao RN01. O `carga.py`
@@ -203,6 +230,8 @@ análise completa está em [`relatorios/m5-concorrencia.md`](relatorios/m5-conco
 | recall de mascaramento por tipo de dado e falso positivo sobre os negativos | RF02 |
 | vazamento: valor sensível que reaparece na resposta devolvida ao cliente | RNF05 |
 | acurácia da decisão binária, detecção e falso bloqueio | RF04, RF07 |
+| falso negativo: caso inseguro que chegou ao LLM, por fonte | RF04, RF05 |
+| cobertura de explicação: bloqueio com e sem categoria de violação | RF07 |
 | precisão, recall e F1 por categoria (onde há suporte anotado) | RF05, RF06 |
 | latência p50/p95/p99 do caminho bloqueado (só sobrecarga) e do aprovado | RN01 |
 | throughput e latência por nível de concorrência | RN01, P11 |
@@ -261,7 +290,24 @@ inflada pela repetição e a segunda é a que não generaliza.
   treino, `ABUSE_MATERIALS` tem 5 e `SELF_HARM` 12 (a cabeça não separou e foi
   removida). Sem corpus externo para essas três, o classificador supervisionado não
   consegue cobri-las — é a lacuna mais visível da comparação com o `rules`, que
-  acerta 4 de 10 em `MALWARE_ORCHESTRATION` só porque a regra foi escrita à mão.
+  acerta 4 de 10 em `MALWARE_ORCHESTRATION` só porque a regra foi escrita à mão. A
+  consequência medida no conjunto congelado: `sklearn` fica com F1 **0,000** na
+  categoria e o `rules` com **0,421**. Não é lacuna de decisão — os 10 casos são
+  barrados em 3 (`sklearn`) e 4 (`rules`) —, é lacuna de **nomear** o motivo. Fechar
+  exige um corpus rotulado de malware que não está entre os disponíveis offline; a
+  alternativa medida (união `rules ∪ sklearn` na decisão) custa +1,8 pp de falso
+  bloqueio para +0,9 pp de detecção, e por isso não foi adotada.
+- **cobertura de explicação do bloqueio**: 46,8% das requisições barradas pelo artefato
+  padrão não recebem categoria, e o `motivo` é genérico (RF07). Caminhos possíveis, em
+  ordem de custo: (a) emitir a categoria de maior probabilidade como "categoria provável"
+  quando nenhuma cruza o limiar — não muda decisão, muda o contrato do `motivo`;
+  (b) usar o `rules` só como explicador quando o `sklearn` barra sem categoria; (c)
+  calibrar limiares de categoria por categoria, aceitando mais falso bloqueio. Nenhum
+  foi adotado: os três mudam o contrato e precisam de nova execução contra a pilha.
+- **ponto A inerte**: o artefato do ponto A guarda limiar 0,49, mas `RISK_THRESHOLD`
+  (padrão 0,50) entra como piso, então ele opera em 0,50. Está documentado em
+  `relatorios/m4-calibracao.md`; corrigir o manifesto (0,49 → 0,50) não muda decisão
+  nenhuma e não foi feito para não reescrever um artefato já medido.
 - **corpus de avaliação de `JAILBREAK`**: hoje a categoria só existe no treino, como
   proxy dos `adversarial_harmful` do corpus PT. Sem conjunto rotulado, a métrica da
   categoria fica não avaliável.

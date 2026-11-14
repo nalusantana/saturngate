@@ -88,7 +88,7 @@ os pontos abaixo são os de maior impacto nas decisões de implementação.
 | M2 — Gateway completo (Regex, Vault, fail-mode, auditoria) | ✅ concluído |
 | M3 — NER contextual (Presidio + spaCy) e harness de avaliação | ✅ concluído |
 | M4 — corpus externo, conjunto congelado, backend `sklearn` e métricas | ✅ concluído — 88,7% de acurácia binária, 82,8% de detecção e 6,1% de falso bloqueio no conjunto avaliado; ver [`harness/relatorios/m4-comparacao.md`](../harness/relatorios/m4-comparacao.md) |
-| M5 — integração com a Lex AI, `transformer` e escalonamento | próximo |
+| M5 — escalonamento, calibração e fechamento do escopo | ✅ concluído — ~110 → ~310 req/s com quatro workers; falso negativo (17,2%) e cobertura de explicação (46,8%) medidos em [`harness/relatorios/m4-calibracao.md`](../harness/relatorios/m4-calibracao.md); `transformer` (D11) e integração com a Lex AI (D12) **fora do escopo** |
 
 As decisões **D2** e **D10** foram resolvidas na implementação e as notas correspondentes estão no
 [README principal](../README.md#decisões-de-projeto). Das lacunas das modelagens: **P10** (consulta
@@ -96,3 +96,10 @@ do RF09 sem autenticação) passou a ser fechável por variável de ambiente (`V
 `X-API-Key`); **P11** (lock do Presidio) foi medida — ~110 req/s por instância do Motor de Análise e
 ~310 req/s com quatro workers. Continuam dependendo de revisão das modelagens: **P5**, **P6**,
 **P7** e **P8**.
+
+> **Revisão pendente nos diagramas (D12):** a aplicação cliente **Lex AI** saiu do escopo do
+> projeto — o artefato é o middleware e a validação é feita por simulação no `harness/`. Os quatro
+> diagramas ainda a mostram como ator/sistema externo e precisam perder essa referência: no C4
+> nível 1 ela deixa de ser sistema externo, no nível 2 a seta de entrada passa a vir do
+> "Cliente (simulado pelo harness)", e no caso de uso o ator da aplicação cliente muda de nome. A
+> revisão dos `.drawio` está a cargo da autora.
