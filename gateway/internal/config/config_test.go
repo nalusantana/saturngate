@@ -17,6 +17,8 @@ func limparPoliticas(t *testing.T) {
 		"CONTEXT_MAX_MESSAGES",
 		"VAULT_TTL",
 		"VAULT_MAX_ENTRIES",
+		"ANALYZER_MAX_INFLIGHT",
+		"ADMISSION_TIMEOUT",
 	} {
 		t.Setenv(chave, "")
 	}
@@ -48,6 +50,12 @@ func TestLoadAplicaPadroesDePolitica(t *testing.T) {
 	if cfg.ContextMaxMessages != 20 {
 		t.Errorf("ContextMaxMessages = %d, esperado 20", cfg.ContextMaxMessages)
 	}
+	if cfg.AnalyzerMaxInflight != 32 {
+		t.Errorf("AnalyzerMaxInflight = %d, esperado 32", cfg.AnalyzerMaxInflight)
+	}
+	if cfg.AdmissionTimeout != 250*time.Millisecond {
+		t.Errorf("AdmissionTimeout = %v, esperado 250ms", cfg.AdmissionTimeout)
+	}
 }
 
 func TestLoadLeValoresDoAmbiente(t *testing.T) {
@@ -59,6 +67,8 @@ func TestLoadLeValoresDoAmbiente(t *testing.T) {
 	t.Setenv("REDACT_SYSTEM", "true")
 	t.Setenv("CONTEXT_MAX_MESSAGES", "5")
 	t.Setenv("VAULT_MAX_ENTRIES", "7")
+	t.Setenv("ANALYZER_MAX_INFLIGHT", "8")
+	t.Setenv("ADMISSION_TIMEOUT", "120ms")
 
 	cfg, err := Load()
 	if err != nil {
@@ -89,6 +99,12 @@ func TestLoadLeValoresDoAmbiente(t *testing.T) {
 	if cfg.ContextMaxMessages != 5 {
 		t.Errorf("ContextMaxMessages = %d, esperado 5", cfg.ContextMaxMessages)
 	}
+	if cfg.AnalyzerMaxInflight != 8 {
+		t.Errorf("AnalyzerMaxInflight = %d, esperado 8", cfg.AnalyzerMaxInflight)
+	}
+	if cfg.AdmissionTimeout != 120*time.Millisecond {
+		t.Errorf("AdmissionTimeout = %v, esperado 120ms", cfg.AdmissionTimeout)
+	}
 }
 
 // valor inválido em política é erro de configuração e derruba o startup
@@ -107,6 +123,8 @@ func TestLoadRejeitaPoliticasInvalidas(t *testing.T) {
 		{"vault_max_entries negativo", "VAULT_MAX_ENTRIES", "-5", "VAULT_MAX_ENTRIES"},
 		{"context_max_messages zerado", "CONTEXT_MAX_MESSAGES", "0", "CONTEXT_MAX_MESSAGES"},
 		{"context_max_messages negativo", "CONTEXT_MAX_MESSAGES", "-2", "CONTEXT_MAX_MESSAGES"},
+		{"analyzer_max_inflight negativo", "ANALYZER_MAX_INFLIGHT", "-1", "ANALYZER_MAX_INFLIGHT"},
+		{"admission_timeout negativo", "ADMISSION_TIMEOUT", "-50ms", "ADMISSION_TIMEOUT"},
 	}
 
 	for _, caso := range casos {

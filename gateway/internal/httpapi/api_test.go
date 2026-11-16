@@ -178,6 +178,20 @@ func montarApontandoPara(
 	t.Helper()
 
 	analisador := &analisadorFake{resp: resp, err: errAnalise}
+	return montarComAnalisador(t, cfg, analisador, upstream, llmURL)
+}
+
+// montarComAnalisador sobe o gateway com um analisador qualquer, para exercitar
+// comportamento do próprio analisador (fila de admissão, por exemplo)
+func montarComAnalisador(
+	t *testing.T,
+	cfg config.Config,
+	analisador analyzer.Analyzer,
+	upstream *llmFake,
+	llmURL string,
+) *ambiente {
+	t.Helper()
+
 	cofre := vault.New(cfg.VaultTTL, cfg.VaultMaxEntries)
 	t.Cleanup(cofre.Close)
 
@@ -196,7 +210,12 @@ func montarApontandoPara(
 	srv := httptest.NewServer(servidor.Handler())
 	t.Cleanup(srv.Close)
 
-	return &ambiente{srv: srv, analisador: analisador, llm: upstream, cofre: cofre, auditoria: &auditoria, cfg: cfg}
+	var fake *analisadorFake
+	if f, ok := analisador.(*analisadorFake); ok {
+		fake = f
+	}
+
+	return &ambiente{srv: srv, analisador: fake, llm: upstream, cofre: cofre, auditoria: &auditoria, cfg: cfg}
 }
 
 func (a *ambiente) postCorpo(t *testing.T, caminho, corpo string) *http.Response {
@@ -610,6 +629,8 @@ func TestConsultaDeRequestIdDesconhecidoResponde404(t *testing.T) {
 func TestHealthDevolvePoliticaAtiva(t *testing.T) {
 	cfg := configTeste(config.FailOpen)
 	cfg.MaskStyle = config.MaskTyped
+	cfg.AnalyzerMaxInflight = 16
+	cfg.AdmissionTimeout = 200 * time.Millisecond
 	amb := montar(t, cfg, requisicaoAprovada(""), nil)
 
 	resp := amb.get(t, "/health")
@@ -626,6 +647,12 @@ func TestHealthDevolvePoliticaAtiva(t *testing.T) {
 	}
 	if corpo["mask_style"] != string(config.MaskTyped) {
 		t.Errorf("mask_style = %v, esperado %q", corpo["mask_style"], config.MaskTyped)
+	}
+	if corpo["analyzer_max_inflight"] != float64(cfg.AnalyzerMaxInflight) {
+		t.Errorf("analyzer_max_inflight = %v, esperado %d", corpo["analyzer_max_inflight"], cfg.AnalyzerMaxInflight)
+	}
+	if corpo["admission_timeout_ms"] != float64(cfg.AdmissionTimeout.Milliseconds()) {
+		t.Errorf("admission_timeout_ms = %v, esperado %d", corpo["admission_timeout_ms"], cfg.AdmissionTimeout.Milliseconds())
 	}
 }
 
@@ -873,5 +900,247 @@ func TestContextoIncompativelCaiNoFailMode(t *testing.T) {
 
 	if amb.llm.chamadas() != 0 {
 		t.Errorf("LLM acionado %d vez(es) com contexto incompatível", amb.llm.chamadas())
+	}
+}
+
+// analisadorBloqueante segura cada chamada até o teste liberar, para exercitar a fila de admissão
+type analisadorBloqueante struct {
+	mu       sync.Mutex
+	resp     analyzer.Response
+	calls    int
+	iniciado chan struct{}
+	liberar  chan struct{}
+	umaVez   sync.Once
+}
+
+func novoAnalisadorBloqueante(resp analyzer.Response) *analisadorBloqueante {
+	return &analisadorBloqueante{
+		resp:     resp,
+		iniciado: make(chan struct{}, 8),
+		liberar:  make(chan struct{}),
+	}
+}
+
+func (f *analisadorBloqueante) Analyze(ctx context.Context, _ analyzer.Request) (analyzer.Response, error) {
+	f.mu.Lock()
+	f.calls++
+	f.mu.Unlock()
+
+	select {
+	case f.iniciado <- struct{}{}:
+	default:
+	}
+
+	select {
+	case <-f.liberar:
+		return f.resp, nil
+	case <-ctx.Done():
+		return analyzer.Response{}, ctx.Err()
+	}
+}
+
+func (f *analisadorBloqueante) chamadas() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+func (f *analisadorBloqueante) liberarTudo() {
+	f.umaVez.Do(func() { close(f.liberar) })
+}
+
+// enviar dispara o POST numa goroutine e devolve a resposta; erros de transporte voltam como nil
+func (a *ambiente) enviar(corpo string) chan *http.Response {
+	saida := make(chan *http.Response, 1)
+	go func() {
+		requisicao, err := http.NewRequest(
+			http.MethodPost,
+			a.srv.URL+"/v1/chat/completions",
+			bytes.NewBufferString(corpo),
+		)
+		if err != nil {
+			saida <- nil
+			return
+		}
+		requisicao.Header.Set("Content-Type", "application/json")
+
+		resposta, err := a.srv.Client().Do(requisicao)
+		if err != nil {
+			saida <- nil
+			return
+		}
+		saida <- resposta
+	}()
+	return saida
+}
+
+// sem fila limitada a latência cresce sem teto; com fila, a recusa é explícita (RN01/P11)
+func TestAdmissaoRecusaCom429QuandoAFilaEnche(t *testing.T) {
+	cfg := configTeste(config.FailClosed)
+	cfg.AnalyzerMaxInflight = 1
+	cfg.AdmissionTimeout = 100 * time.Millisecond
+
+	upstream := &llmFake{status: http.StatusOK}
+	llmSrv := httptest.NewServer(upstream.handler())
+	t.Cleanup(llmSrv.Close)
+
+	analisador := novoAnalisadorBloqueante(requisicaoAprovada(""))
+	amb := montarComAnalisador(t, cfg, analisador, upstream, llmSrv.URL)
+
+	corpoPrimeira := corpoComMensagens(t, []map[string]any{{"role": "user", "content": "primeira"}})
+	primeira := amb.enviar(corpoPrimeira)
+
+	select {
+	case <-analisador.iniciado:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a primeira requisição não chegou ao Motor de Análise")
+	}
+
+	// a segunda não encontra vaga e é recusada, sem custo de LLM
+	inicio := time.Now()
+	segunda, err := amb.srv.Client().Post(
+		amb.srv.URL+"/v1/chat/completions",
+		"application/json",
+		strings.NewReader(corpoComMensagens(t, []map[string]any{{"role": "user", "content": "segunda"}})),
+	)
+	if err != nil {
+		t.Fatalf("enviando a segunda requisição: %v", err)
+	}
+	if segunda.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("segunda requisição: status = %d, esperado 429", segunda.StatusCode)
+	}
+	if espera := segunda.Header.Get(HeaderRetryAfter); espera != retryAfterSegundos {
+		t.Errorf("Retry-After = %q, esperado %q", espera, retryAfterSegundos)
+	}
+	if decorrido := time.Since(inicio); decorrido > time.Second {
+		t.Errorf("a recusa levou %s; deveria respeitar ADMISSION_TIMEOUT", decorrido)
+	}
+	corpoRecusa := lerJSON(t, segunda)
+	if corpoRecusa["retry_after_s"] == nil {
+		t.Errorf("recusa sem retry_after_s: %v", corpoRecusa)
+	}
+	if upstream.chamadas() != 0 {
+		t.Errorf("LLM acionado %d vez(es) por requisição recusada", upstream.chamadas())
+	}
+
+	// a recusa entra na auditoria com a etapa de admissão
+	eventos := eventosAuditoria(t, amb.auditoria)
+	recusas := 0
+	for _, evento := range eventos {
+		if evento["source"] == audit.SourceAdmission && evento["decision"] == string(audit.DecisionBlocked) {
+			recusas++
+		}
+	}
+	if recusas != 1 {
+		t.Errorf("eventos de admissão = %d, esperado 1; auditoria: %v", recusas, eventos)
+	}
+
+	// liberando o Motor, a primeira conclui e a vaga volta a ser usada
+	analisador.liberarTudo()
+	respostaPrimeira := <-primeira
+	if respostaPrimeira == nil {
+		t.Fatal("a primeira requisição falhou no transporte")
+	}
+	if respostaPrimeira.StatusCode != http.StatusOK {
+		t.Fatalf("primeira requisição: status = %d, esperado 200", respostaPrimeira.StatusCode)
+	}
+	respostaPrimeira.Body.Close()
+
+	terceira, err := amb.srv.Client().Post(
+		amb.srv.URL+"/v1/chat/completions",
+		"application/json",
+		strings.NewReader(corpoComMensagens(t, []map[string]any{{"role": "user", "content": "terceira"}})),
+	)
+	if err != nil {
+		t.Fatalf("enviando a terceira requisição: %v", err)
+	}
+	defer terceira.Body.Close()
+	if terceira.StatusCode != http.StatusOK {
+		t.Fatalf("terceira requisição: status = %d, esperado 200 após liberar a vaga", terceira.StatusCode)
+	}
+	if analisador.chamadas() != 2 {
+		t.Errorf("chamadas ao Motor de Análise = %d, esperado 2", analisador.chamadas())
+	}
+}
+
+// a recusa por capacidade não depende do FAIL_MODE: nada segue sem análise
+func TestAdmissaoRecusaMesmoComFailModeOpen(t *testing.T) {
+	cfg := configTeste(config.FailOpen)
+	cfg.AnalyzerMaxInflight = 1
+	cfg.AdmissionTimeout = 50 * time.Millisecond
+
+	upstream := &llmFake{status: http.StatusOK}
+	llmSrv := httptest.NewServer(upstream.handler())
+	t.Cleanup(llmSrv.Close)
+
+	analisador := novoAnalisadorBloqueante(requisicaoAprovada(""))
+	amb := montarComAnalisador(t, cfg, analisador, upstream, llmSrv.URL)
+
+	primeira := amb.enviar(corpoComMensagens(t, []map[string]any{{"role": "user", "content": "primeira"}}))
+	select {
+	case <-analisador.iniciado:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a primeira requisição não chegou ao Motor de Análise")
+	}
+
+	segunda, err := amb.srv.Client().Post(
+		amb.srv.URL+"/v1/chat/completions",
+		"application/json",
+		strings.NewReader(corpoComMensagens(t, []map[string]any{{"role": "user", "content": "segunda"}})),
+	)
+	if err != nil {
+		t.Fatalf("enviando a segunda requisição: %v", err)
+	}
+	defer segunda.Body.Close()
+	if segunda.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, esperado 429 mesmo com FAIL_MODE=open", segunda.StatusCode)
+	}
+	if upstream.chamadas() != 0 {
+		t.Errorf("LLM acionado %d vez(es) com a fila cheia", upstream.chamadas())
+	}
+
+	analisador.liberarTudo()
+	<-primeira
+}
+
+// ANALYZER_MAX_INFLIGHT=0 desliga o limite: as N requisições simultâneas entram
+func TestAdmissaoSemLimiteConfiguradoNaoRecusa(t *testing.T) {
+	cfg := configTeste(config.FailClosed)
+	cfg.AnalyzerMaxInflight = 0
+	cfg.AdmissionTimeout = 0
+
+	upstream := &llmFake{status: http.StatusOK}
+	llmSrv := httptest.NewServer(upstream.handler())
+	t.Cleanup(llmSrv.Close)
+
+	analisador := novoAnalisadorBloqueante(requisicaoAprovada(""))
+	amb := montarComAnalisador(t, cfg, analisador, upstream, llmSrv.URL)
+
+	respostas := make([]chan *http.Response, 0, 3)
+	for i := 0; i < 3; i++ {
+		respostas = append(respostas, amb.enviar(
+			corpoComMensagens(t, []map[string]any{{"role": "user", "content": "simultanea"}}),
+		))
+	}
+
+	deadline := time.After(2 * time.Second)
+	for analisador.chamadas() < 3 {
+		select {
+		case <-deadline:
+			t.Fatalf("chamadas ao Motor de Análise = %d, esperado 3 sem limite de fila", analisador.chamadas())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+
+	analisador.liberarTudo()
+	for _, resposta := range respostas {
+		r := <-resposta
+		if r == nil {
+			t.Fatal("requisição falhou no transporte")
+		}
+		if r.StatusCode != http.StatusOK {
+			t.Errorf("status = %d, esperado 200 sem limite de fila", r.StatusCode)
+		}
+		r.Body.Close()
 	}
 }

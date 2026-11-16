@@ -44,32 +44,38 @@ type Config struct {
 	VaultTTL           time.Duration
 	VaultMaxEntries    int
 	// VaultAPIKey protege a rota do RF09; vazia deixa a rota aberta
-	VaultAPIKey     string
-	AnalyzerTimeout time.Duration
-	LLMTimeout      time.Duration
-	ReadTimeout     time.Duration
-	WriteTimeout    time.Duration
+	VaultAPIKey string
+	// AnalyzerMaxInflight limita as requisições simultâneas ao Motor de Análise; 0 desliga o limite
+	AnalyzerMaxInflight int
+	// AdmissionTimeout é quanto uma requisição espera por uma vaga antes de ser recusada
+	AdmissionTimeout time.Duration
+	AnalyzerTimeout  time.Duration
+	LLMTimeout       time.Duration
+	ReadTimeout      time.Duration
+	WriteTimeout     time.Duration
 }
 
 // Load lê a configuração do ambiente e valida os valores de política
 func Load() (Config, error) {
 	cfg := Config{
-		Port:               env("GATEWAY_PORT", "8080"),
-		AnalyzerURL:        strings.TrimRight(env("ANALYZER_URL", "http://localhost:8000"), "/"),
-		LLMURL:             strings.TrimRight(env("LLM_URL", "http://localhost:9000"), "/"),
-		LLMPath:            env("LLM_PATH", "/v1/chat/completions"),
-		FailMode:           FailMode(strings.ToLower(env("FAIL_MODE", string(FailClosed)))),
-		MaskStyle:          MaskStyle(strings.ToLower(env("MASK_STYLE", string(MaskGeneric)))),
-		RedactSystem:       envBool("REDACT_SYSTEM", false),
-		ContextMaxMessages: envInt("CONTEXT_MAX_MESSAGES", 20),
-		LogLevel:           strings.ToLower(env("LOG_LEVEL", "info")),
-		VaultTTL:           envDuration("VAULT_TTL", 5*time.Minute),
-		VaultMaxEntries:    envInt("VAULT_MAX_ENTRIES", 10000),
-		VaultAPIKey:        env("VAULT_API_KEY", ""),
-		AnalyzerTimeout:    envDuration("ANALYZER_TIMEOUT", 5*time.Second),
-		LLMTimeout:         envDuration("LLM_TIMEOUT", 60*time.Second),
-		ReadTimeout:        envDuration("HTTP_READ_TIMEOUT", 15*time.Second),
-		WriteTimeout:       envDuration("HTTP_WRITE_TIMEOUT", 90*time.Second),
+		Port:                env("GATEWAY_PORT", "8080"),
+		AnalyzerURL:         strings.TrimRight(env("ANALYZER_URL", "http://localhost:8000"), "/"),
+		LLMURL:              strings.TrimRight(env("LLM_URL", "http://localhost:9000"), "/"),
+		LLMPath:             env("LLM_PATH", "/v1/chat/completions"),
+		FailMode:            FailMode(strings.ToLower(env("FAIL_MODE", string(FailClosed)))),
+		MaskStyle:           MaskStyle(strings.ToLower(env("MASK_STYLE", string(MaskGeneric)))),
+		RedactSystem:        envBool("REDACT_SYSTEM", false),
+		ContextMaxMessages:  envInt("CONTEXT_MAX_MESSAGES", 20),
+		LogLevel:            strings.ToLower(env("LOG_LEVEL", "info")),
+		VaultTTL:            envDuration("VAULT_TTL", 5*time.Minute),
+		VaultMaxEntries:     envInt("VAULT_MAX_ENTRIES", 10000),
+		VaultAPIKey:         env("VAULT_API_KEY", ""),
+		AnalyzerMaxInflight: envInt("ANALYZER_MAX_INFLIGHT", 32),
+		AdmissionTimeout:    envDuration("ADMISSION_TIMEOUT", 250*time.Millisecond),
+		AnalyzerTimeout:     envDuration("ANALYZER_TIMEOUT", 5*time.Second),
+		LLMTimeout:          envDuration("LLM_TIMEOUT", 60*time.Second),
+		ReadTimeout:         envDuration("HTTP_READ_TIMEOUT", 15*time.Second),
+		WriteTimeout:        envDuration("HTTP_WRITE_TIMEOUT", 90*time.Second),
 	}
 
 	switch cfg.FailMode {
@@ -98,6 +104,12 @@ func Load() (Config, error) {
 	}
 	if cfg.ContextMaxMessages <= 0 {
 		return cfg, fmt.Errorf("CONTEXT_MAX_MESSAGES deve ser positivo")
+	}
+	if cfg.AnalyzerMaxInflight < 0 {
+		return cfg, fmt.Errorf("ANALYZER_MAX_INFLIGHT não pode ser negativo (0 desliga o limite)")
+	}
+	if cfg.AdmissionTimeout < 0 {
+		return cfg, fmt.Errorf("ADMISSION_TIMEOUT não pode ser negativo")
 	}
 
 	return cfg, nil

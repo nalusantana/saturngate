@@ -37,6 +37,8 @@ const (
 	SourceLLMError = "llm_error"
 	// SourceContextLimit indica requisição barrada por excesso de contexto
 	SourceContextLimit = "context_limit"
+	// SourceAdmission indica requisição recusada por falta de vaga no Motor de Análise
+	SourceAdmission = "admission"
 	// SourceVault indica consulta ao prompt higienizado
 	SourceVault = "vault"
 )

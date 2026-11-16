@@ -44,6 +44,12 @@ const (
 
 	// maxBodyBytes limita o corpo aceito, evitando consumo de memória por payload abusivo
 	maxBodyBytes = 1 << 20 // 1 MiB
+
+	// HeaderRetryAfter informa em quanto tempo o cliente pode tentar de novo após uma recusa
+	HeaderRetryAfter = "Retry-After"
+
+	// retryAfterSegundos é o valor sugerido ao cliente recusado por falta de capacidade
+	retryAfterSegundos = "1"
 )
 
 // server concentra as dependências do gateway de segurança
@@ -55,6 +61,9 @@ type Server struct {
 	llm      *llm.Client
 	audit    *audit.Logger
 	log      *slog.Logger
+	// vagas é o semáforo que limita as requisições simultâneas ao Motor de Análise.
+	// nil significa sem limite (ANALYZER_MAX_INFLIGHT=0)
+	vagas chan struct{}
 }
 
 // monta o servidor HTTP
@@ -67,7 +76,21 @@ func New(
 	au *audit.Logger,
 	log *slog.Logger,
 ) *Server {
-	return &Server{cfg: cfg, masker: masker, vault: v, analyzer: a, llm: l, audit: au, log: log}
+	var vagas chan struct{}
+	if cfg.AnalyzerMaxInflight > 0 {
+		vagas = make(chan struct{}, cfg.AnalyzerMaxInflight)
+	}
+
+	return &Server{
+		cfg:      cfg,
+		masker:   masker,
+		vault:    v,
+		analyzer: a,
+		llm:      l,
+		audit:    au,
+		log:      log,
+		vagas:    vagas,
+	}
 }
 
 // handler devolve o roteador com as rotas do gateway
@@ -81,10 +104,12 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]any{
-		"status":     "ok",
-		"service":    "saturngate-gateway",
-		"fail_mode":  string(s.cfg.FailMode),
-		"mask_style": string(s.cfg.MaskStyle),
+		"status":                "ok",
+		"service":               "saturngate-gateway",
+		"fail_mode":             string(s.cfg.FailMode),
+		"mask_style":            string(s.cfg.MaskStyle),
+		"analyzer_max_inflight": s.cfg.AnalyzerMaxInflight,
+		"admission_timeout_ms":  s.cfg.AdmissionTimeout.Milliseconds(),
 	})
 }
 
@@ -163,7 +188,32 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		contextTexts[i] = contextMessage.text
 	}
 
+	liberarVaga, admitido := s.adquirirVaga(r.Context())
+	if !admitido {
+		// recusa explícita: nada é encaminhado sem análise, mesmo em FAIL_MODE=open
+		s.audit.Log(audit.Event{
+			RequestID: requestID,
+			Decision:  audit.DecisionBlocked,
+			Source:    audit.SourceAdmission,
+			Reason: fmt.Sprintf(
+				"capacidade do Motor de Análise esgotada (%d simultâneas, espera de %s)",
+				s.cfg.AnalyzerMaxInflight,
+				s.cfg.AdmissionTimeout,
+			),
+			Findings:  findings,
+			LatencyMs: time.Since(start).Milliseconds(),
+		})
+		w.Header().Set(HeaderRetryAfter, retryAfterSegundos)
+		s.writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":         "capacidade do Motor de Análise esgotada; tente novamente em instantes",
+			"request_id":    requestID,
+			"retry_after_s": 1,
+		})
+		return
+	}
+
 	resp, err := s.analyze(r.Context(), requestID, prompt, findings, contextTexts)
+	liberarVaga()
 	if err == nil && len(resp.ContextTextsHigienizadas) != len(contextTexts) {
 		err = fmt.Errorf(
 			"Motor de Análise devolveu %d textos de contexto higienizados, esperado %d",
@@ -456,6 +506,40 @@ func collectContextMessages(messages []map[string]any, targetIdx int, redactSyst
 	}
 
 	return context
+}
+
+// adquirirVaga reserva uma vaga para a consulta ao Motor de Análise.
+//
+// a fila é limitada de propósito: sem teto, a latência cresce linearmente com a
+// concorrência e o processo acumula requisições em memória. a política é a mesma da
+// falha fechada (D6): o que não pode ser analisado é recusado com 429 e Retry-After,
+// nunca liberado sem análise
+func (s *Server) adquirirVaga(ctx context.Context) (func(), bool) {
+	if s.vagas == nil {
+		return func() {}, true
+	}
+
+	liberar := func() { <-s.vagas }
+
+	select {
+	case s.vagas <- struct{}{}:
+		return liberar, true
+	default:
+	}
+
+	if s.cfg.AdmissionTimeout <= 0 {
+		return func() {}, false
+	}
+
+	espera, cancelar := context.WithTimeout(ctx, s.cfg.AdmissionTimeout)
+	defer cancelar()
+
+	select {
+	case s.vagas <- struct{}{}:
+		return liberar, true
+	case <-espera.Done():
+		return func() {}, false
+	}
 }
 
 // analyze consulta o Motor de Análise com o prompt já mascarado por regex
