@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
@@ -39,6 +41,44 @@ def caminho_padrao() -> Path:
     return Path(configurado) if configurado else MODELO_PADRAO
 
 
+def _sha256(caminho: Path) -> str:
+    resumo = hashlib.sha256()
+    with caminho.open("rb") as arquivo:
+        for bloco in iter(lambda: arquivo.read(1 << 16), b""):
+            resumo.update(bloco)
+    return resumo.hexdigest()
+
+
+def _conferir_manifesto(caminho: Path) -> None:
+    """confere o sha256 do artefato contra o manifesto gravado ao lado
+
+    o treino grava ``<modelo>.json`` com o hash do artefato, e conferir na carga fecha a
+    possibilidade de subir um modelo trocado em disco. artefato sem manifesto (modelo
+    trazido de fora, ou artefato de teste) não é recusado: não há com o que comparar
+    """
+    manifesto = caminho.with_suffix(".json")
+    if not manifesto.exists():
+        return
+
+    try:
+        dados = json.loads(manifesto.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as erro:
+        raise ModeloIndisponivel(
+            f"manifesto {manifesto} ilegível: {type(erro).__name__}"
+        ) from erro
+
+    esperado = str((dados.get("artefato") or {}).get("sha256") or "")
+    if not esperado:
+        raise ModeloIndisponivel(f"manifesto {manifesto} não traz o sha256 do artefato")
+
+    obtido = _sha256(caminho)
+    if obtido != esperado:
+        raise ModeloIndisponivel(
+            f"artefato {caminho} não confere com {manifesto}: "
+            f"esperado {esperado[:16]}…, obtido {obtido[:16]}…"
+        )
+
+
 class SklearnClassifier(Classifier):
     name = BACKEND_NAME
 
@@ -73,6 +113,9 @@ class SklearnClassifier(Classifier):
             raise ModeloIndisponivel(
                 "joblib não instalado; instale analyzer/requirements.txt"
             ) from erro
+
+        # o hash é conferido antes de desserializar o artefato
+        _conferir_manifesto(caminho)
 
         try:
             artefato = joblib.load(caminho)

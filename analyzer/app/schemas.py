@@ -13,9 +13,16 @@ invariantes do contrato:
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+# limites do contrato: o gateway já limita o corpo da requisição, mas é este serviço
+# que gasta CPU proporcional ao texto (NER e classificação), então o teto também
+# precisa existir aqui — o contrato é a última barreira antes da inferência
+TEXTO_MAX_CARACTERES = 32_000
+CONTEXTO_TEXTO_MAX_CARACTERES = 32_000
+CONTEXT_TEXTS_MAX = 20
 
 Severity = Literal["NONE", "LOW", "MEDIUM", "HIGH"]
 Verdict = Literal["SEGURO", "INSEGURO"]
@@ -81,8 +88,10 @@ class AnalyzeRequest(_ContractModel):
     model_config = ConfigDict(protected_namespaces=(), extra="ignore")
 
     request_id: str
-    text: str
-    context_texts: list[str] = Field(default_factory=list)
+    text: str = Field(max_length=TEXTO_MAX_CARACTERES)
+    context_texts: list[
+        Annotated[str, StringConstraints(max_length=CONTEXTO_TEXTO_MAX_CARACTERES)]
+    ] = Field(default_factory=list, max_length=CONTEXT_TEXTS_MAX)
     regex_findings: list[RegexFinding] = Field(default_factory=list)
     locale: str = "pt-BR"
 

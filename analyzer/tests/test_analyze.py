@@ -363,3 +363,36 @@ def test_log_formatter_whitelist_drops_unknown_fields() -> None:
     rendered = JsonLogFormatter().format(record)
     assert REQUEST_ID in rendered
     assert "SEGREDO QUE NAO PODE VAZAR" not in rendered
+
+
+# o contrato é a última barreira antes da inferência: o texto também tem teto aqui
+def test_texto_acima_do_limite_e_recusado(client: TestClient) -> None:
+    from app.schemas import TEXTO_MAX_CARACTERES
+
+    response = post_analyze(client, "a" * (TEXTO_MAX_CARACTERES + 1))
+    assert response.status_code == 422
+
+
+def test_texto_no_limite_e_aceito(client: TestClient) -> None:
+    from app.schemas import TEXTO_MAX_CARACTERES
+
+    response = post_analyze(client, "a" * TEXTO_MAX_CARACTERES)
+    assert response.status_code == 200
+
+
+def test_contexto_acima_do_limite_de_itens_e_recusado(client: TestClient) -> None:
+    from app.schemas import CONTEXT_TEXTS_MAX
+
+    response = post_analyze(client, "oi", context_texts=["m" * 10] * (CONTEXT_TEXTS_MAX + 1))
+    assert response.status_code == 422
+
+
+def test_item_de_contexto_acima_do_limite_e_recusado(client: TestClient) -> None:
+    from app.schemas import CONTEXTO_TEXTO_MAX_CARACTERES
+
+    response = post_analyze(
+        client,
+        "oi",
+        context_texts=["m" * (CONTEXTO_TEXTO_MAX_CARACTERES + 1)],
+    )
+    assert response.status_code == 422

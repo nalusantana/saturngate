@@ -210,3 +210,46 @@ def test_politica_nao_bloqueia_risco_de_requisicao_abaixo_do_limiar() -> None:
     assert [categoria.id for categoria in categorias] == ["SAFE"]
     assert risco == 0.46
     assert motivo == ""
+
+
+def _sha256_do_arquivo(caminho: pathlib.Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(caminho.read_bytes()).hexdigest()
+
+
+def test_manifesto_ao_lado_do_artefato_confere_o_hash(tmp_path: pathlib.Path) -> None:
+    caminho = construir_artefato(tmp_path / "modelo.joblib")
+    caminho.with_suffix(".json").write_text(
+        json.dumps({"artefato": {"sha256": _sha256_do_arquivo(caminho)}}),
+        encoding="utf-8",
+    )
+
+    backend = SklearnClassifier(caminho)
+    assert backend.name == "sklearn"
+
+
+def test_artefato_adulterado_e_recusado(tmp_path: pathlib.Path) -> None:
+    caminho = construir_artefato(tmp_path / "modelo.joblib")
+    caminho.with_suffix(".json").write_text(
+        json.dumps({"artefato": {"sha256": "0" * 64}}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ModeloIndisponivel, match="não confere"):
+        SklearnClassifier(caminho)
+
+
+def test_manifesto_sem_hash_e_recusado(tmp_path: pathlib.Path) -> None:
+    caminho = construir_artefato(tmp_path / "modelo.joblib")
+    caminho.with_suffix(".json").write_text(json.dumps({"artefato": {}}), encoding="utf-8")
+
+    with pytest.raises(ModeloIndisponivel, match="sha256"):
+        SklearnClassifier(caminho)
+
+
+def test_artefato_sem_manifesto_e_aceito(tmp_path: pathlib.Path) -> None:
+    caminho = construir_artefato(tmp_path / "modelo.joblib")
+
+    backend = SklearnClassifier(caminho)
+    assert backend.name == "sklearn"
