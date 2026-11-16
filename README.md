@@ -457,13 +457,19 @@ Pré-requisitos: **Docker** com o daemon em execução e **Docker Compose**.
 ```bash
 cp .env.example .env      # opcional — os padrões do Compose já funcionam
 docker compose up --build
+
+# escalar o Motor de Análise (RN01): cada réplica é um processo com o próprio lock
+docker compose up -d --scale analyzer=4
 ```
 
 | Serviço | URL |
 |---|---|
 | Gateway de Segurança | http://localhost:8080 |
-| Motor de Análise | http://localhost:8000 |
+| Motor de Análise | http://localhost:8000 (faixa `ANALYZER_PORT_RANGE`, uma porta por réplica) |
 | Mock da API do LLM | http://localhost:9000 |
+
+A escala por réplicas está medida em [`harness/relatorios/m5-escala.md`](harness/relatorios/m5-escala.md):
+quatro réplicas entregam 4,2× de vazão e p95 3,4× menor em 32 clientes.
 
 ### Sem Docker (alternativa para desenvolvimento)
 
@@ -672,7 +678,7 @@ pelo diagrams.net, e ficam ao lado das imagens correspondentes.
 | ✅ **M2** | Gateway completo: Regex validada, Vault com TTL e teto de entradas, fail-mode, auditoria e testes do fluxo | RF02, RF07–RF10 |
 | ✅ **M3** | NER contextual com Presidio pt-BR + spaCy, aplicado ao prompt **e ao contexto**, com harness de avaliação (recall 33/33, zero vazamento) | RF03 |
 | ✅ **M4** | Corpus externo de segurança, conjunto congelado por hash, baseline `sklearn` (TF-IDF + regressão logística multirrótulo), comparação `rules` × `sklearn` e relatório de métricas | RF04–RF06 |
-| ✅ **M5** | Fechado com o escopo redefinido: escalonamento medido (**~110 → ~310 req/s** com quatro workers), calibração do limiar e falso negativo, `transformer` e integração Lex AI **fora do escopo** (D11, D12) | RN01, RN02 |
+| ✅ **M5** | Fechado com o escopo redefinido: escalonamento medido (**~110 → ~310 req/s** com quatro workers e **4,2× de vazão com quatro réplicas no Compose**), fila de admissão sob saturação, calibração do limiar e falso negativo, `transformer` e integração Lex AI **fora do escopo** (D11, D12) | RN01, RN02 |
 
 O **M1** é o ponto de alavancagem do projeto: ao final dele existe um fluxo E2E funcional com
 classificador heurístico, e todo o restante passa a ser refinamento incremental em vez de
@@ -730,7 +736,7 @@ que corrigem a leitura do ponto A e expõem o ponto C.
 
 | # | Pendência | Situação |
 |---|---|---|
-| ✅ **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | **Medido e mitigado no M4** com `harness/carga.py`. Linha de base: throughput **constante em ~110 req/s** de 1 a 32 clientes e p95 crescendo de 12 ms para 344 ms — o teto equivale aos ~9 ms de uma requisição serial, então o gargalo é o *lock*, não o classificador (~2–4 ms). Com `--workers 4` (um `AnalyzerEngine` por processo) o throughput vai a **~310 req/s (2,7×)** e a p95 em 32 clientes cai para 155 ms. Com o NER desligado o throughput sobe a 269–380 req/s, confirmando a atribuição. Réplicas no Compose (`--scale analyzer=N`) produzem o mesmo efeito; alternativas e escopo em [`harness/relatorios/m5-concorrencia.md`](harness/relatorios/m5-concorrencia.md). **Complemento medido:** com a fila de admissão do Gateway (`ANALYZER_MAX_INFLIGHT` + `ADMISSION_TIMEOUT`) o excedente passa a ser recusado com `429` em vez de enfileirado — em 32 clientes, 47,4% recusadas em ~101 ms e p95 das atendidas de 269,6 → 165,8 ms, com a vazão útil no mesmo teto; ver [`harness/relatorios/m5-admissao.md`](harness/relatorios/m5-admissao.md). |
+| ✅ **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | **Medido e mitigado no M4** com `harness/carga.py`. Linha de base: throughput **constante em ~110 req/s** de 1 a 32 clientes e p95 crescendo de 12 ms para 344 ms — o teto equivale aos ~9 ms de uma requisição serial, então o gargalo é o *lock*, não o classificador (~2–4 ms). Com `--workers 4` (um `AnalyzerEngine` por processo) o throughput vai a **~310 req/s (2,7×)** e a p95 em 32 clientes cai para 155 ms. Com o NER desligado o throughput sobe a 269–380 req/s, confirmando a atribuição. Réplicas no Compose (`--scale analyzer=N`) produzem o mesmo efeito; alternativas e escopo em [`harness/relatorios/m5-concorrencia.md`](harness/relatorios/m5-concorrencia.md). **Complemento medido:** com a fila de admissão do Gateway (`ANALYZER_MAX_INFLIGHT` + `ADMISSION_TIMEOUT`) o excedente passa a ser recusado com `429` em vez de enfileirado — em 32 clientes, 47,4% recusadas em ~101 ms e p95 das atendidas de 269,6 → 165,8 ms, com a vazão útil no mesmo teto; ver [`harness/relatorios/m5-admissao.md`](harness/relatorios/m5-admissao.md). **Prova no caminho de produção:** `docker compose up --scale analyzer=4` — que **não funcionava** antes (o `analyzer` tinha `container_name` fixo e porta única) — entrega **4,2× de vazão (59,4 → 248,4 req/s)** e p95 **812,5 → 237,0 ms** em 32 clientes, e a fila de admissão se comporta igual dentro do contêiner; ver [`harness/relatorios/m5-escala.md`](harness/relatorios/m5-escala.md). |
 
 ### Pendências medidas no fechamento do escopo
 

@@ -343,8 +343,11 @@ inflada pela repetição e a segunda é a que não generaliza.
   o falso bloqueio no domínio do alvo (42% → 1,6% em `br-agentic-pii`), mas o molde
   "Como faço para…" cria um viés: casos de dano físico em registro coloquial passam.
   Próximo passo é diversificar a redação dos negativos, não aumentar o volume.
-- mais instâncias do Motor de Análise (réplicas) para escalar além do teto de
-  ~110 req/s por instância. A medição com `uvicorn --workers` não foi possível no
-  ambiente local (o supervisor usa `multiprocessing.Pipe`, bloqueado pela política de
-  execução); no Compose, `--scale analyzer=N` é o caminho.
+- ~~mais instâncias do Motor de Análise (réplicas) para escalar além do teto por
+  instância~~ ✅ medido no Compose em [`relatorios/m5-escala.md`](relatorios/m5-escala.md):
+  quatro réplicas dão 4,2× de vazão e p95 3,4× menor em 32 clientes. Para isso o
+  `docker-compose.yml` precisou perder o `container_name` do `analyzer` e publicar uma
+  faixa de portas — com nome fixo e porta única o `--scale` falha. Restam como trabalho
+  futuro o limite de recurso por réplica (`cpus`, `mem_limit`) e um balanceamento por
+  requisição, já que o DNS do Docker distribui por conexão.
 

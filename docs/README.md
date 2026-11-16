@@ -88,7 +88,7 @@ os pontos abaixo são os de maior impacto nas decisões de implementação.
 | M2 — Gateway completo (Regex, Vault, fail-mode, auditoria) | ✅ concluído |
 | M3 — NER contextual (Presidio + spaCy) e harness de avaliação | ✅ concluído |
 | M4 — corpus externo, conjunto congelado, backend `sklearn` e métricas | ✅ concluído — 88,7% de acurácia binária, 82,8% de detecção e 6,1% de falso bloqueio no conjunto avaliado; ver [`harness/relatorios/m4-comparacao.md`](../harness/relatorios/m4-comparacao.md) |
-| M5 — escalonamento, calibração e fechamento do escopo | ✅ concluído — ~110 → ~310 req/s com quatro workers; falso negativo (17,2%) e cobertura de explicação (46,8%) medidos em [`harness/relatorios/m4-calibracao.md`](../harness/relatorios/m4-calibracao.md); `transformer` (D11) e integração com a Lex AI (D12) **fora do escopo** |
+| M5 — escalonamento, calibração e fechamento do escopo | ✅ concluído — ~110 → ~310 req/s com quatro workers e **4,2× de vazão com quatro réplicas no Compose** (p95 812,5 → 237,0 ms, [`harness/relatorios/m5-escala.md`](../harness/relatorios/m5-escala.md)); falso negativo (17,2%) e cobertura de explicação (46,8%) medidos em [`harness/relatorios/m4-calibracao.md`](../harness/relatorios/m4-calibracao.md); `transformer` (D11) e integração com a Lex AI (D12) **fora do escopo** |
 
 As decisões **D2** e **D10** foram resolvidas na implementação e as notas correspondentes estão no
 [README principal](../README.md#decisões-de-projeto). Das lacunas das modelagens: **P10** (consulta
