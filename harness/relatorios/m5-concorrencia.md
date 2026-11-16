@@ -62,9 +62,10 @@ gerador de carga) e cada requisição ainda passa por regex, vetorização e inf
 ## 4. Escopo da medição
 
 - **Réplicas no Compose.** O caminho de produção é `docker compose up --scale
-  analyzer=N`: cada réplica é um processo com o próprio *lock*, então o efeito é o
-  mesmo medido acima. Não foi executado porque o daemon do Docker não estava
-  disponível na máquina da medição.
+  analyzer=N`: cada réplica é um processo com o próprio *lock*. Executado depois desta
+  medição, com o `container_name` e a porta única corrigidos no `docker-compose.yml` (o
+  arquivo não permitia escalar): quatro réplicas entregam **4,2×** de vazão e p95 3,4× menor
+  em 32 clientes — ver [`m5-escala.md`](m5-escala.md).
 - **Alternativas não medidas**, em ordem de custo: pool de `AnalyzerEngine` por
   thread no mesmo processo (se o Presidio se confirmar seguro para instâncias
   independentes), NER fora do caminho crítico do veredito e backend de NER sem

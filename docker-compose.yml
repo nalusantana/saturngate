@@ -55,9 +55,12 @@ services:
     build:
       context: ./analyzer
       dockerfile: Dockerfile
-    container_name: saturngate_analyzer
+    # sem container_name e com faixa de portas: com nome fixo e porta única o Compose
+    # recusa `--scale` (conflito de nome e de porta), e escalar réplicas é o caminho de
+    # produção do RN01/P11. O Gateway fala com o Motor pela rede interna; a porta
+    # publicada serve ao acesso direto em desenvolvimento (smoke, /health)
     ports:
-      - "${ANALYZER_PORT:-8000}:8000"
+      - "${ANALYZER_PORT_RANGE:-8000-8003}:8000"
     environment:
       PORT: "8000"
       CLASSIFIER_BACKEND: "${CLASSIFIER_BACKEND:-rules}"
