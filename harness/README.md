@@ -223,6 +223,33 @@ throughput vai a **~310 req/s** e a p95 em 32 clientes cai de 344 ms para 155 ms
 Desligando o NER o throughput sobe para 269–380 req/s, o que confirma a atribuição. A
 análise completa está em [`relatorios/m5-concorrencia.md`](relatorios/m5-concorrencia.md).
 
+### Fila de admissão (RN01)
+
+Sem teto de fila, a mesma carga produz latência crescente e **nenhuma recusa**: o Gateway
+aceita tudo e cada requisição espera o quanto for — negação de serviço barata. O Gateway
+passou a limitar a fila de consulta ao Motor com duas variáveis:
+
+| variável | papel |
+|---|---|
+| `ANALYZER_MAX_INFLIGHT` | quantas consultas simultâneas o Motor enxerga (protege o *lock*); `0` desliga o limite |
+| `ADMISSION_TIMEOUT` | latência máxima aceita esperando vaga; esgotada, a requisição recebe `429` + `Retry-After` |
+
+A recusa é `429` com `Retry-After: 1`, auditada com `source=admission`, e **não depende do
+`FAIL_MODE`**: nada segue sem análise. Medição em
+[`relatorios/m5-admissao.md`](relatorios/m5-admissao.md): em 32 clientes, 47,4% recusadas em
+~101 ms, p95 das atendidas de 269,6 → 165,8 ms, com a vazão útil parada no teto do Motor
+(~125 req/s).
+
+Ressalva de ajuste, medida: com `ADMISSION_TIMEOUT=250ms` **nada é recusado** em 32 clientes
+(a espera fica em ~250 ms, no limite do orçamento) e as métricas voltam a ser as da execução
+sem fila. O parâmetro que decide é o orçamento, não o número de vagas.
+
+```powershell
+# carga com a fila ativa
+python harness/carga.py --niveis 4,16,32 --requisicoes 100 `
+    --saida harness/dados/carga-com-admissao.md
+```
+
 ## Medições
 
 | Métrica | Requisito |
@@ -235,6 +262,7 @@ análise completa está em [`relatorios/m5-concorrencia.md`](relatorios/m5-conco
 | precisão, recall e F1 por categoria (onde há suporte anotado) | RF05, RF06 |
 | latência p50/p95/p99 do caminho bloqueado (só sobrecarga) e do aprovado | RN01 |
 | throughput e latência por nível de concorrência | RN01, P11 |
+| recusas por admissão (429) e latência das recusas | RN01 |
 
 O caminho bloqueado não aciona o LLM, então o tempo dele mede a sobrecarga que o
 middleware introduz — o número que o RN01 pede. O caminho aprovado soma essa

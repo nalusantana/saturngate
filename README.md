@@ -338,6 +338,13 @@ REST (HTTP/JSON) agora, preparado para gRPC (RNF04). Desenhado para mapeamento m
 }
 ```
 
+### Limites do contrato
+
+O Gateway aceita no máximo **1 MiB** de corpo; o Motor de Análise impõe os seus próprios tetos,
+porque é ele quem gasta CPU proporcional ao texto na inferência: `text` até **32.000 caracteres**
+e `context_texts` até **20 itens** de 32.000 caracteres. Acima disso a requisição é recusada com
+`422` **antes** de qualquer análise — o contrato é a última barreira, não só o proxy.
+
 ### Taxonomia de categorias
 
 Derivada de RF05, RF06 e dos casos de uso UC06 / UC07.
@@ -363,16 +370,20 @@ O contrato admite `veredito: "INSEGURO"` com `categories: []`. É o caso quando 
 risco no nível da requisição sem conseguir atribuir categoria com confiança: as fontes binárias do
 corpus (o corpus PT-BR rotula segurança, não categoria) só supervisionam um cabeçalho
 `INSEGURO`/`SEGURO`, e o backend não inventa uma categoria para preencher a lista. Nesse caso o
-`motivo` traz um texto genérico e o RF07 continua atendido — o requisito pede motivo detalhado,
-não categoria. A política vive em `app/classify/base.py` (`Score.request_risk` +
+`motivo` traz um texto genérico. A política vive em `app/classify/base.py` (`Score.request_risk` +
 `MOTIVO_SEM_CATEGORIA`) e é comum a todos os backends: o `rules` sempre emite categoria, o
 `sklearn` pode não emitir.
+
+**Quanto isso acontece, medido:** com o artefato padrão, **46,8% dos bloqueios saem sem
+categoria** (1.041 bloqueios, 487 sem motivo específico). O RF07 pede o motivo detalhado da
+classificação, então essa é uma lacuna real, registrada como **P13** — e não uma conformidade por
+definição. Caminhos de correção declarados no `harness/README.md`.
 
 ### Endpoints do Gateway
 
 | Método | Rota | Requisito | Ator |
 |---|---|---|---|
-| `POST` | `/v1/chat/completions` | RF01, RF08 | Aplicação Cliente |
+| `POST` | `/v1/chat/completions` | RF01, RF08 | Aplicação Cliente — responde `429` com `Retry-After` quando a fila de admissão do Motor esgota |
 | `GET` | `/v1/sanitized/{request_id}` | RF09 · UC05 | Desenvolvedor — exige `X-API-Key` quando `VAULT_API_KEY` está definida |
 | `GET` | `/health` | — | infraestrutura |
 
@@ -566,6 +577,10 @@ python harness/metricas.py --dataset harness/dados/avaliacao.jsonl `
 # latência sob concorrência (RN01 / P11)
 python harness/carga.py --niveis 1,4,16,32 --requisicoes 100
 
+# com a fila de admissão ativa no Gateway (ANALYZER_MAX_INFLIGHT=8, ADMISSION_TIMEOUT=100ms)
+python harness/carga.py --niveis 4,16,32 --requisicoes 100 `
+    --saida harness/dados/carga-com-admissao.md
+
 # curva de limiares e falso negativo, sem subir a pilha (M4.2)
 python harness/calibracao.py --saida harness/relatorios/m4-calibracao.md
 ```
@@ -715,7 +730,7 @@ que corrigem a leitura do ponto A e expõem o ponto C.
 
 | # | Pendência | Situação |
 |---|---|---|
-| ✅ **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | **Medido e mitigado no M4** com `harness/carga.py`. Linha de base: throughput **constante em ~110 req/s** de 1 a 32 clientes e p95 crescendo de 12 ms para 344 ms — o teto equivale aos ~9 ms de uma requisição serial, então o gargalo é o *lock*, não o classificador (~2–4 ms). Com `--workers 4` (um `AnalyzerEngine` por processo) o throughput vai a **~310 req/s (2,7×)** e a p95 em 32 clientes cai para 155 ms. Com o NER desligado o throughput sobe a 269–380 req/s, confirmando a atribuição. Réplicas no Compose (`--scale analyzer=N`) produzem o mesmo efeito; alternativas e escopo em [`harness/relatorios/m5-concorrencia.md`](harness/relatorios/m5-concorrencia.md). |
+| ✅ **P11** | O `AnalyzerEngine` do Presidio é protegido por *lock* no Motor de Análise, porque a biblioteca não documenta segurança para uso concorrente. | **Medido e mitigado no M4** com `harness/carga.py`. Linha de base: throughput **constante em ~110 req/s** de 1 a 32 clientes e p95 crescendo de 12 ms para 344 ms — o teto equivale aos ~9 ms de uma requisição serial, então o gargalo é o *lock*, não o classificador (~2–4 ms). Com `--workers 4` (um `AnalyzerEngine` por processo) o throughput vai a **~310 req/s (2,7×)** e a p95 em 32 clientes cai para 155 ms. Com o NER desligado o throughput sobe a 269–380 req/s, confirmando a atribuição. Réplicas no Compose (`--scale analyzer=N`) produzem o mesmo efeito; alternativas e escopo em [`harness/relatorios/m5-concorrencia.md`](harness/relatorios/m5-concorrencia.md). **Complemento medido:** com a fila de admissão do Gateway (`ANALYZER_MAX_INFLIGHT` + `ADMISSION_TIMEOUT`) o excedente passa a ser recusado com `429` em vez de enfileirado — em 32 clientes, 47,4% recusadas em ~101 ms e p95 das atendidas de 269,6 → 165,8 ms, com a vazão útil no mesmo teto; ver [`harness/relatorios/m5-admissao.md`](harness/relatorios/m5-admissao.md). |
 
 ### Pendências medidas no fechamento do escopo
 
