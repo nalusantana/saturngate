@@ -150,7 +150,7 @@ def medir_nivel(
 
 
 def resumir(nivel: dict) -> dict:
-    por_caminho: dict[str, list[float]] = {"aprovado": [], "bloqueado": []}
+    por_caminho: dict[str, list[float]] = {"aprovado": [], "bloqueado": [], "recusado": []}
     status = Counter()
     for resposta in nivel["respostas"]:
         status[resposta["status"]] += 1
@@ -158,6 +158,9 @@ def resumir(nivel: dict) -> dict:
             por_caminho["bloqueado"].append(resposta["ms"])
         elif resposta["status"] == 200:
             por_caminho["aprovado"].append(resposta["ms"])
+        elif resposta["status"] == 429:
+            # recusa por admissão: mede o tempo de espera na fila limitada
+            por_caminho["recusado"].append(resposta["ms"])
 
     resumo = {
         "nivel": nivel["nivel"],
@@ -201,14 +204,17 @@ def relatorio(resumos: list[dict], gateway: str) -> str:
             "bloqueado p50",
             "bloqueado p95",
             "bloqueado p99",
+            "recusadas (429)",
+            "recusa p95",
             "erros",
         ]),
-        _linha(["---"] * 10),
+        _linha(["---"] * 11),
     ]
 
     for resumo in resumos:
         aprovado = resumo["aprovado"]
         bloqueado = resumo["bloqueado"]
+        recusado = resumo["recusado"]
         linhas.append(
             _linha(
                 [
@@ -221,6 +227,8 @@ def relatorio(resumos: list[dict], gateway: str) -> str:
                     f"{bloqueado['p50']:.1f} ms" if bloqueado["p50"] is not None else "—",
                     f"{bloqueado['p95']:.1f} ms" if bloqueado["p95"] is not None else "—",
                     f"{bloqueado['p99']:.1f} ms" if bloqueado["p99"] is not None else "—",
+                    str(recusado["n"]),
+                    f"{recusado['p95']:.1f} ms" if recusado["p95"] is not None else "—",
                     str(resumo["erros"]),
                 ]
             )
@@ -232,6 +240,11 @@ def relatorio(resumos: list[dict], gateway: str) -> str:
             "O caminho bloqueado não aciona o LLM, então seus percentis medem a sobrecarga do",
             "middleware. O caminho aprovado soma essa sobrecarga ao tempo do `mock-llm`, que não",
             "representa um provedor real.",
+            "",
+            "A recusa por admissão (429) é o comportamento esperado quando a fila do Gateway enche:",
+            "o tempo dela é a espera máxima configurada (`ADMISSION_TIMEOUT`), e é isso que impede a",
+            "latência dos demais caminhos de crescer sem teto. Sem fila limitada, a mesma carga",
+            "produz latência linearmente crescente e nenhuma recusa — ver `m5-concorrencia.md`.",
             "",
             "## Distribuição de status",
             "",

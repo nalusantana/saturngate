@@ -75,7 +75,20 @@ gerador de carga) e cada requisição ainda passa por regex, vetorização e inf
   negativos in-domain, e o mix virou 3:1 — os números desta página são da carga
   corrigida, 2 aprovados e 2 bloqueados em todos os níveis.
 
-## 5. Como reproduzir
+## 5. Fila de admissão (RN01)
+
+O diagnóstico acima descreve o sintoma, não a correção: com o *lock* como teto, aumentar a
+concorrência não aumenta a vazão, só o tempo de espera — e nada é recusado, o que deixa a
+negação de serviço barata. O Gateway passou a limitar a fila de consulta ao Motor de Análise
+(`ANALYZER_MAX_INFLIGHT` e `ADMISSION_TIMEOUT`) e a recusar com `429` + `Retry-After` em vez de
+enfileirar sem limite.
+
+Medição dedicada, mesma carga e mesma pilha, com e sem a fila:
+[`m5-admissao.md`](m5-admissao.md). Em 32 clientes: vazão útil inalterada (~125 req/s, o teto do
+Motor), **47,4% das requisições recusadas em ~101 ms** e p95 das atendidas de
+**269,6 ms → 165,8 ms**. Abaixo da saturação não houve recusa e a latência ficou igual.
+
+## 6. Como reproduzir
 
 ```powershell
 # pilha nativa com o Motor de Análise em uma instância
@@ -85,4 +98,8 @@ python harness/carga.py --niveis 1,4,16,32 --requisicoes 100
 cd analyzer
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 4
 python harness/carga.py --niveis 1,4,16,32 --requisicoes 100
+
+# com fila de admissão: 8 vagas e orçamento de 100 ms no Gateway
+$env:ANALYZER_MAX_INFLIGHT="8"; $env:ADMISSION_TIMEOUT="100ms"
+python harness/carga.py --niveis 4,16,32 --requisicoes 100
 ```
