@@ -107,6 +107,7 @@ def analyze(request: Request, payload: AnalyzeRequest) -> AnalyzeResponse:
         prompt_higienizado=prompt_higienizado,
         context_texts_higienizadas=context_texts_higienizadas,
         categories=list(classification.categories),
+        categoria_provavel=classification.categoria_provavel,
         risk_score=classification.risk_score,
         motivo=classification.motivo,
         ner_findings=ner_findings,

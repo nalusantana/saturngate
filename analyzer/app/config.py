@@ -110,6 +110,9 @@ class Settings(BaseSettings):
 
     classifier_backend: str = "rules"
     classifier_model_path: str = ""
+    # explicação do RF07 por categoria provável: mediu-se que ela erra nos casos
+    # anotados (0 de 5), então fica desligada por padrão — ver harness/relatorios/m4-comparacao.md
+    explainer_enabled: bool = False
     ner_enabled: bool = False
     ner_model: str = "pt_core_news_md"
     ner_language: str = "pt"

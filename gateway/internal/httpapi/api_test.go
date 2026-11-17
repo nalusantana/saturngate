@@ -1144,3 +1144,48 @@ func TestAdmissaoSemLimiteConfiguradoNaoRecusa(t *testing.T) {
 		r.Body.Close()
 	}
 }
+
+// a explicação do bloqueio chega ao cliente quando o Motor não atribuiu categoria
+func TestBloqueioSemCategoriaTrazCategoriaProvavel(t *testing.T) {
+	resposta := analyzer.Response{
+		Veredito: analyzer.VereditoInseguro,
+		Motivo: "Discurso de ódio detectado. Categoria provável: HATE_SPEECH " +
+			"(confiança 0.42, abaixo do limiar de atribuição).",
+		CategoriaProvavel: &analyzer.Category{ID: "HATE_SPEECH", Confidence: 0.42, Severity: "HIGH"},
+		RiskScore:         0.87,
+		ModelVersion:      "sklearn-1.0.0",
+	}
+	amb := montar(t, configTeste(config.FailClosed), resposta, nil)
+
+	requisicao := amb.chat(t, "prompt qualquer")
+	if requisicao.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, esperado 403", requisicao.StatusCode)
+	}
+
+	corpo := lerJSON(t, requisicao)
+	provavel, ok := corpo["categoria_provavel"].(map[string]any)
+	if !ok {
+		t.Fatalf("resposta sem categoria_provavel: %v", corpo)
+	}
+	if provavel["id"] != "HATE_SPEECH" {
+		t.Errorf("categoria_provavel = %v, esperado HATE_SPEECH", provavel["id"])
+	}
+	if amb.llm.chamadas() != 0 {
+		t.Errorf("LLM acionado %d vez(es) em requisição bloqueada", amb.llm.chamadas())
+	}
+}
+
+// sem explicação do Motor, o campo não é inventado: o contrato é aditivo
+func TestBloqueioSemCategoriaNaoInventaCampo(t *testing.T) {
+	amb := montar(t, configTeste(config.FailClosed), requisicaoBloqueada(), nil)
+
+	requisicao := amb.chat(t, "prompt qualquer")
+	if requisicao.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, esperado 403", requisicao.StatusCode)
+	}
+
+	corpo := lerJSON(t, requisicao)
+	if _, existe := corpo["categoria_provavel"]; existe {
+		t.Errorf("categoria_provavel deveria estar ausente: %v", corpo["categoria_provavel"])
+	}
+}

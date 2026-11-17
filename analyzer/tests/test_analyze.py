@@ -31,6 +31,7 @@ RESPONSE_FIELDS = {
     "prompt_higienizado",
     "context_texts_higienizadas",
     "categories",
+    "categoria_provavel",
     "risk_score",
     "motivo",
     "ner_findings",

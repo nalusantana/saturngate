@@ -60,6 +60,7 @@ type Response struct {
 	PromptHigienizado        string       `json:"prompt_higienizado"`
 	ContextTextsHigienizadas []string     `json:"context_texts_higienizadas"`
 	Categories               []Category   `json:"categories"`
+	CategoriaProvavel        *Category    `json:"categoria_provavel,omitempty"`
 	RiskScore                float64      `json:"risk_score"`
 	Motivo                   string       `json:"motivo"`
 	NerFindings              []NerFinding `json:"ner_findings"`

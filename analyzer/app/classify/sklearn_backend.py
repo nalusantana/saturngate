@@ -82,9 +82,12 @@ def _conferir_manifesto(caminho: Path) -> None:
 class SklearnClassifier(Classifier):
     name = BACKEND_NAME
 
-    def __init__(self, modelo: str | Path | None = None) -> None:
+    def __init__(self, modelo: str | Path | None = None, *, explicador: bool = False) -> None:
         caminho = Path(modelo) if modelo is not None else caminho_padrao()
         self.modelo_path = caminho
+        # a explicação por categoria provável é opt-in: medida nos casos anotados do
+        # conjunto congelado, ela errou 5 de 5 (ver harness/relatorios/m4-comparacao.md)
+        self.explicador = explicador
         self.model_version = MODEL_VERSION_PADRAO
         self._artefato = self._carregar(caminho)
         self._vetorizador = self._artefato["vetorizador"]
@@ -186,8 +189,22 @@ class SklearnClassifier(Classifier):
                 )
 
         limite_binario = max(self._limiar_binario, risk_threshold)
+
+        # explicação do RF07: quando nenhuma cabeça de categoria passa do limiar, a de
+        # maior probabilidade nomeia o motivo. não entra em `findings` nem na decisão —
+        # `classify` só a usa quando o veredito é INSEGURO sem categoria atribuída
+        explicacao: CategoryFinding | None = None
+        if self.explicador and not achados and riscos:
+            categoria, probabilidade = max(riscos.items(), key=lambda par: (par[1], par[0]))
+            explicacao = CategoryFinding(
+                id=categoria,  # type: ignore[arg-type] - validado no artefato
+                confidence=round(probabilidade, 4),
+                severity=CATEGORY_SEVERITY.get(categoria, "LOW"),
+            )
+
         return Score(
             findings=tuple(achados),
             request_risk=round(risco_binario, 4),
             request_threshold=limite_binario,
+            explicacao=explicacao,
         )

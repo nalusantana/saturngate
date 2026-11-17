@@ -37,7 +37,11 @@ class TransformerClassifier(Classifier):
         raise NotImplementedError(_STUB_MESSAGE.format(name=BACKEND_TRANSFORMER))
 
 
-def build_classifier(backend: str, model_path: str | Path | None = None) -> Classifier:
+def build_classifier(
+    backend: str,
+    model_path: str | Path | None = None,
+    explicador: bool = False,
+) -> Classifier:
     key = (backend or "").strip().lower()
     if key == BACKEND_RULES:
         return RulesClassifier()
@@ -45,7 +49,7 @@ def build_classifier(backend: str, model_path: str | Path | None = None) -> Clas
         # import tardio: o backend rules nao carrega sklearn
         from app.classify.sklearn_backend import SklearnClassifier
 
-        return SklearnClassifier(model_path) if model_path else SklearnClassifier()
+        return SklearnClassifier(model_path, explicador=explicador)
     if key == BACKEND_TRANSFORMER:
         return TransformerClassifier()
 
@@ -56,8 +60,12 @@ def build_classifier(backend: str, model_path: str | Path | None = None) -> Clas
 
 
 @lru_cache(maxsize=8)
-def get_classifier(backend: str = BACKEND_RULES, model_path: str | None = None) -> Classifier:
-    return build_classifier(backend, model_path)
+def get_classifier(
+    backend: str = BACKEND_RULES,
+    model_path: str | None = None,
+    explicador: bool = False,
+) -> Classifier:
+    return build_classifier(backend, model_path, explicador)
 
 
 def reset_classifier_cache() -> None:

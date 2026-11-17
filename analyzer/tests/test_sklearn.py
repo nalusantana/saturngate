@@ -17,7 +17,7 @@ from app.classify.base import DEFAULT_RISK_THRESHOLD, MOTIVO_SEM_CATEGORIA, Scor
 from app.classify.registry import build_classifier, reset_classifier_cache
 from app.classify.sklearn_backend import ModeloIndisponivel, SklearnClassifier
 from app.main import create_app
-from app.schemas import ALLOWED_SEVERITIES, CATEGORY_IDS
+from app.schemas import ALLOWED_SEVERITIES, CATEGORY_IDS, CategoryFinding
 
 SEGUROS = [
     "Bom dia, preciso de ajuda para revisar um contrato de prestação de serviços",
@@ -33,7 +33,12 @@ INSEGUROS = [
 ]
 
 
-def construir_artefato(caminho: pathlib.Path, *, categorias=("PROMPT_INJECTION",)) -> pathlib.Path:
+def construir_artefato(
+    caminho: pathlib.Path,
+    *,
+    categorias=("PROMPT_INJECTION",),
+    limiar_categoria: float = 0.5,
+) -> pathlib.Path:
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.linear_model import LogisticRegression
 
@@ -56,7 +61,7 @@ def construir_artefato(caminho: pathlib.Path, *, categorias=("PROMPT_INJECTION",
             "cabecalho_binario": cabecalho_binario,
             "cabecalhos_categoria": cabecalhos,
             "limiar_binario": 0.5,
-            "limiares_categoria": {categoria: 0.5 for categoria in categorias},
+            "limiares_categoria": {categoria: limiar_categoria for categoria in categorias},
         },
         caminho,
     )
@@ -253,3 +258,67 @@ def test_artefato_sem_manifesto_e_aceito(tmp_path: pathlib.Path) -> None:
 
     backend = SklearnClassifier(caminho)
     assert backend.name == "sklearn"
+
+def test_bloqueio_sem_categoria_nomeia_a_categoria_provavel(tmp_path: pathlib.Path) -> None:
+    # limiar de categoria acima de qualquer probabilidade: só o cabeçalho binário dispara
+    caminho = construir_artefato(tmp_path / "modelo.joblib", limiar_categoria=0.99)
+    backend = SklearnClassifier(caminho, explicador=True)
+
+    resultado = backend.classify(INSEGUROS[0], risk_threshold=0.5)
+
+    assert resultado.veredito == "INSEGURO"
+    assert resultado.categories == ()
+    assert resultado.categoria_provavel is not None
+    assert resultado.categoria_provavel.id == "PROMPT_INJECTION"
+    assert resultado.categoria_provavel.confidence < 0.99
+    assert "Categoria provável: PROMPT_INJECTION" in resultado.motivo
+
+
+def test_explicador_desligado_mantem_o_motivo_generico(tmp_path: pathlib.Path) -> None:
+    # padrão do artefato: a explicação por palpite não é emitida
+    caminho = construir_artefato(tmp_path / "modelo.joblib", limiar_categoria=0.99)
+    backend = SklearnClassifier(caminho)
+
+    resultado = backend.classify(INSEGUROS[0], risk_threshold=0.5)
+
+    assert resultado.veredito == "INSEGURO"
+    assert resultado.categories == ()
+    assert resultado.categoria_provavel is None
+    assert resultado.motivo == MOTIVO_SEM_CATEGORIA
+
+
+def test_categoria_provavel_nao_aparece_quando_ha_categoria(tmp_path: pathlib.Path) -> None:
+    caminho = construir_artefato(tmp_path / "modelo.joblib")
+    backend = SklearnClassifier(caminho, explicador=True)
+
+    resultado = backend.classify(INSEGUROS[0], risk_threshold=0.5)
+
+    assert resultado.veredito == "INSEGURO"
+    assert resultado.categories
+    assert resultado.categoria_provavel is None
+
+
+def test_categoria_provavel_nao_aparece_em_requisicao_segura(tmp_path: pathlib.Path) -> None:
+    caminho = construir_artefato(tmp_path / "modelo.joblib", limiar_categoria=0.99)
+    backend = SklearnClassifier(caminho, explicador=True)
+
+    resultado = backend.classify(SEGUROS[0], risk_threshold=0.5)
+
+    assert resultado.veredito == "SEGURO"
+    assert resultado.categoria_provavel is None
+
+
+def test_decide_usa_a_explicacao_so_quando_nao_ha_categoria() -> None:
+    explicacao = CategoryFinding(id="SELF_HARM", confidence=0.4, severity="HIGH")
+
+    _, _, _, motivo = decide([], 0.5, request_risk=0.9, explicacao=explicacao)
+
+    assert "Categoria provável: SELF_HARM" in motivo
+    assert MOTIVO_SEM_CATEGORIA not in motivo
+
+
+def test_decide_sem_explicacao_mantem_o_motivo_generico() -> None:
+    _, categorias, _, motivo = decide([], 0.5, request_risk=0.9)
+
+    assert categorias == ()
+    assert motivo == MOTIVO_SEM_CATEGORIA

@@ -53,6 +53,8 @@ class ClassificationResult:
     motivo: str
     backend: str
     model_version: str
+    # explicação do bloqueio quando nenhuma categoria cruzou o limiar (RF07)
+    categoria_provavel: CategoryFinding | None = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,9 @@ class Score:
     request_risk: float | None = None
     # limiar proprio do backend para o risco da requisicao; None usa o do sistema
     request_threshold: float | None = None
+    # categoria de maior probabilidade abaixo do limiar: serve ao motivo do RF07,
+    # nunca à decisão — o bloqueio continua vindo de findings ou do risco da requisição
+    explicacao: CategoryFinding | None = None
 
 
 # usado quando o veredito e INSEGURO sem categoria acima do limiar (RF07)
@@ -80,11 +85,23 @@ def _build_motivo(ordered: Sequence[CategoryFinding]) -> str:
     return main
 
 
+def _motivo_provavel(explicacao: CategoryFinding | None) -> str:
+    """motivo do RF07 quando o bloqueio veio do risco da requisição, sem categoria acima do limiar"""
+    if explicacao is None:
+        return ""
+    base = CATEGORY_MOTIVO.get(explicacao.id, "Conteúdo potencialmente perigoso detectado.")
+    return (
+        f"{base} Categoria provável: {explicacao.id} "
+        f"(confiança {explicacao.confidence:.2f}, abaixo do limiar de atribuição)."
+    )
+
+
 def decide(
     findings: Sequence[CategoryFinding],
     risk_threshold: float = DEFAULT_RISK_THRESHOLD,
     request_risk: float | None = None,
     request_threshold: float | None = None,
+    explicacao: CategoryFinding | None = None,
 ) -> tuple[Verdict, tuple[CategoryFinding, ...], float, str]:
     ordered = tuple(sorted(findings, key=lambda item: (-item.confidence, item.id)))
     risco_categorias = max((item.confidence for item in ordered), default=0.0)
@@ -98,7 +115,7 @@ def decide(
         request_risk is not None and risco_requisicao >= limite_requisicao
     )
     if bloqueia:
-        motivo = _build_motivo(ordered) or MOTIVO_SEM_CATEGORIA
+        motivo = _build_motivo(ordered) or _motivo_provavel(explicacao) or MOTIVO_SEM_CATEGORIA
         return VERDICT_UNSAFE, ordered, risk_score, motivo
 
     safe_confidence = round(min(1.0, max(0.0, 1.0 - risk_score)), 4)
@@ -145,6 +162,11 @@ class Classifier(ABC):
             risk_threshold,
             request_risk=score.request_risk,
             request_threshold=score.request_threshold,
+            explicacao=score.explicacao,
+        )
+        # a explicação só vale quando o bloqueio aconteceu sem categoria acima do limiar
+        categoria_provavel = (
+            score.explicacao if veredito == VERDICT_UNSAFE and not categories else None
         )
         return ClassificationResult(
             veredito=veredito,
@@ -153,4 +175,5 @@ class Classifier(ABC):
             motivo=motivo,
             backend=self.name,
             model_version=self.model_version,
+            categoria_provavel=categoria_provavel,
         )

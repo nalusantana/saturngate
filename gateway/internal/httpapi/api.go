@@ -276,14 +276,19 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			LatencyMs:    time.Since(start).Milliseconds(),
 		})
 
-		s.writeJSON(w, http.StatusForbidden, map[string]any{
+		corpo := map[string]any{
 			"request_id":    requestID,
 			"veredito":      resp.Veredito,
 			"motivo":        resp.Motivo,
 			"categories":    resp.Categories,
 			"risk_score":    resp.RiskScore,
 			"model_version": resp.ModelVersion,
-		})
+		}
+		// explicação do bloqueio quando nenhuma categoria cruzou o limiar (RF07)
+		if resp.CategoriaProvavel != nil {
+			corpo["categoria_provavel"] = resp.CategoriaProvavel
+		}
+		s.writeJSON(w, http.StatusForbidden, corpo)
 		return
 	}
 

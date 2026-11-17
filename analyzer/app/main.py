@@ -94,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     classifier = get_classifier(
         settings.classifier_backend,
         settings.classifier_model_path or None,
+        settings.explainer_enabled,
     )
     ner_engine = get_ner_engine(settings)
 

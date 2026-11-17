@@ -124,6 +124,10 @@ class AnalyzeResponse(_ContractModel):
     prompt_higienizado: str
     context_texts_higienizadas: list[str] = Field(default_factory=list)
     categories: list[CategoryFinding]
+    # categoria mais provável quando nenhuma cruzou o limiar: é explicação, não achado,
+    # e por isso vem em campo separado — a lista `categories` continua sendo só o que
+    # passou do limiar (ver RF07 e a nota sobre `categories` vazio no README)
+    categoria_provavel: CategoryFinding | None = None
     risk_score: float = Field(ge=0.0, le=1.0)
     motivo: str
     ner_findings: list[NerFinding]
