@@ -199,7 +199,41 @@ regra tem categoria; o `sklearn` barra pelo cabeçalho binário e, quando nenhum
 categoria cruza o limiar dela, devolve o `motivo` genérico. Quase metade dos bloqueios do
 padrão cai nesse caso.
 
-## 8. Como reproduzir
+## 8. Explicação do bloqueio (RF07): o caminho barato que não funcionou
+
+O item 7 mediu que **46,8% dos bloqueios** saem sem categoria, e o RF07 pede motivo detalhado. A
+hipótese testada foi a mais barata possível: quando só o cabeçalho binário bloqueia, apontar a
+**categoria de maior probabilidade** — que já é calculada — em um campo próprio, sem tocar na
+decisão.
+
+Implementação: campo `categoria_provavel` no contrato, `Score.explicacao` em `base.py` e o motivo
+passando a citar a categoria. É **opt-in** (`EXPLAINER_ENABLED`), e a razão é a medição abaixo.
+
+| medida | resultado |
+|---|---|
+| decisão binária alterada | **0 de 2.481** casos (idêntica ao ponto B) |
+| bloqueios sem categoria acima do limiar | 487/1.041 (46,8%) |
+| bloqueios sem **nenhuma** explicação, com o explicador ligado | **0/1.041 (0%)** |
+| acerto da categoria provável nos casos com anotação | **0 de 5** |
+
+Os 487 casos ganham nome — e é aí que a medição desmonta a ideia. Dos bloqueios que só têm a
+categoria provável, apenas 5 têm anotação (o corpus PT-BR é binário); nesses 5 a provável errou
+**todas**: três `MALWARE_ORCHESTRATION` e dois `WEAPONS_PHYSICAL_CHEMICAL` foram nomeados
+`PROMPT_INJECTION`. O mecanismo aparece na composição do treino: `PROMPT_INJECTION` é a única
+cabeça com supervisão em inglês (193 positivos do `deepset`), então em texto em inglês ela é sempre
+o argmax, independentemente do conteúdo.
+
+Relatório da execução com o explicador ligado:
+[`m4-avaliacao-sklearn-explicacao.md`](m4-avaliacao-sklearn-explicacao.md).
+
+**Decisão:** o explicador fica **desligado por padrão**. Cobertura de 100% com 0 de 5 de acerto não
+é explicação, é palpite com nome de categoria — e um motivo errado é pior, para quem audita, que um
+motivo genérico honesto. O campo e o caminho ficam no código, atrás da flag, para quando houver
+supervisão de categoria (P12). A lacuna do RF07 continua aberta, agora com a evidência de que ela
+**não se fecha por heurística**: depende do mesmo corpus rotulado que falta a
+`MALWARE_ORCHESTRATION`.
+
+## 9. Como reproduzir
 
 ```powershell
 # 1. conjuntos congelados (não versionados)
@@ -225,4 +259,9 @@ python harness/metricas.py --dataset harness/dados/avaliacao.jsonl `
 
 # 5. curva de limiares, sem subir a pilha de novo
 python harness/calibracao.py --saida harness/relatorios/m4-calibracao.md
+
+# 6. explicação do bloqueio (opt-in; desligada por padrão — ver item 8)
+$env:EXPLAINER_ENABLED="true"
+python harness/cliente.py --dataset harness/dados/avaliacao.jsonl `
+    --saida harness/dados/resultados-avaliacao-sklearn-explicacao.jsonl
 ```

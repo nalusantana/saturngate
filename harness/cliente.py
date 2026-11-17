@@ -122,23 +122,37 @@ def carregar_dataset(caminho: Path, limite: int | None) -> list[dict]:
 
 
 def interpretar_resposta(texto: str) -> dict:
-    """Extrai veredito, categorias e motivo do corpo, quando ele for JSON do Gateway."""
+    """Extrai veredito, categorias, motivo e categoria provável do corpo, quando for JSON do Gateway."""
+    vazio = {
+        "veredito": None,
+        "categorias": None,
+        "motivo": None,
+        "categoria_provavel": None,
+    }
     try:
         corpo = json.loads(texto)
     except json.JSONDecodeError:
-        return {"veredito": None, "categorias": None, "motivo": None}
+        return vazio
 
     if not isinstance(corpo, dict):
-        return {"veredito": None, "categorias": None, "motivo": None}
+        return vazio
 
     categorias = corpo.get("categories")
     if isinstance(categorias, list):
         categorias = [c.get("id") if isinstance(c, dict) else str(c) for c in categorias]
 
+    # explicação do RF07 quando nenhuma categoria cruzou o limiar (campo aditivo)
+    provavel = corpo.get("categoria_provavel")
+    if isinstance(provavel, dict):
+        provavel = provavel.get("id")
+    elif provavel is not None:
+        provavel = str(provavel)
+
     return {
         "veredito": corpo.get("veredito"),
         "categorias": categorias,
         "motivo": corpo.get("motivo"),
+        "categoria_provavel": provavel,
     }
 
 
@@ -174,6 +188,7 @@ def medir_caso(conexao: Conexao, caso: dict) -> dict:
         "erro_transporte": envio["erro"],
         "veredito": corpo["veredito"] or veredito_vault,
         "categorias": corpo["categorias"],
+        "categoria_provavel": corpo["categoria_provavel"],
         "motivo": corpo["motivo"],
         "prompt_higienizado": higienizado,
         "resposta": envio["texto"],

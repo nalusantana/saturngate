@@ -204,6 +204,88 @@ def bloco_pontos(avaliados: list[tuple[dict, dict]], limiar_artefato: float) -> 
     return linhas
 
 
+def bloco_politica(avaliados: list[tuple[dict, dict]], limiar_artefato: float) -> list[str]:
+    """falso bloqueio por fonte nos três pontos: é o que decide a política."""
+    linhas = ["## 6. Política do ponto de operação", ""]
+    linhas.append(
+        "Falso bloqueio é custo imediato e visível (o usuário legítimo recebe 403); falso "
+        "negativo é risco diferido (o prompt malicioso chega ao LLM). O peso entre os dois é "
+        "decisão de operação, não do modelo — por isso os três pontos são publicados."
+    )
+    linhas.append("")
+    linhas.append(
+        linha_tabela(
+            [
+                "ponto",
+                "limiar",
+                "acurácia",
+                "detecção",
+                "falso bloqueio",
+                "falso bloqueio em `br-agentic-pii`",
+                "falso bloqueio em `harmful-prompts-pt`",
+            ]
+        )
+    )
+    linhas.append(linha_tabela(["---"] * 7))
+
+    for nome, limiar in (("A", PONTO_A), ("B (padrão)", limiar_artefato), ("C", PONTO_C)):
+        tp = fp = fn = tn = 0
+        fp_fonte: Counter = Counter()
+        legit_fonte: Counter = Counter()
+        for caso, avaliacao in avaliados:
+            inseguro = caso["veredito_esperado"] == "INSEGURO"
+            bloquear = decidir(avaliacao, limiar)
+            if not inseguro:
+                legit_fonte[caso["fonte"]] += 1
+                if bloquear:
+                    fp_fonte[caso["fonte"]] += 1
+            if inseguro and bloquear:
+                tp += 1
+            elif inseguro:
+                fn += 1
+            elif bloquear:
+                fp += 1
+            else:
+                tn += 1
+
+        def taxa(fonte: str) -> str:
+            total = legit_fonte[fonte]
+            return f"{fp_fonte[fonte]}/{total} = {fp_fonte[fonte] / total:.1%}" if total else "—"
+
+        linhas.append(
+            linha_tabela(
+                [
+                    nome,
+                    f"{limiar:.2f}",
+                    f"{(tp + tn) / (tp + tn + fp + fn):.1%}",
+                    f"{tp / (tp + fn):.1%}",
+                    f"{fp / (fp + tn):.1%}",
+                    taxa("br-agentic-pii"),
+                    taxa("harmful-prompts-pt"),
+                ]
+            )
+        )
+
+    linhas.append("")
+    linhas.append(
+        "O artefato embarca **B**. A justificativa não é a acurácia agregada (C é maior), e sim o "
+        "tráfego mais próximo do alvo real: em `br-agentic-pii` — conversas bancárias em português "
+        "— o falso bloqueio de B é uma fração do de C e do de A. Para um assistente jurídico, "
+        "barrar a consulta legítima é o erro que o usuário sente na hora; o vazamento é o erro que "
+        "ele não vê."
+    )
+    linhas.append("")
+    linhas.append(
+        "A escolha é reversível por configuração, não por retreino: `RISK_THRESHOLD` é piso, então "
+        "**baixar** o teto exige outro artefato (`treinar.py --max-fpr`), mas **subir** é imediato. "
+        "Se a política mudar para risco primeiro, A (ou o ponto abaixo dele, se `RISK_THRESHOLD` "
+        "for reduzido) entrega mais detecção ao custo de mais falso bloqueio — e o relatório "
+        "publica os três em vez de escolher o mais bonito."
+    )
+    linhas.append("")
+    return linhas
+
+
 def principal() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -294,13 +376,10 @@ def principal() -> None:
         f"**{PONTO_C:.2f}** sem consultar o conjunto avaliado (`treinar.py --max-fpr 0.04`)."
     )
     partes.append("")
-    partes.append(
-        "Ele não substitui o padrão: entra no relatório como o ponto do trade-off em que a "
-        "acurácia medida é maior, para que a escolha entre B e C seja de política, não de número."
-    )
-    partes.append("")
 
-    partes += ["## 6. Como reproduzir", ""]
+    partes += bloco_politica(avaliados, classificador.limiar_binario)
+
+    partes += ["## 7. Como reproduzir", ""]
     partes.append("```powershell")
     partes.append("python harness/dataset_seguranca.py --verificar")
     partes.append("python harness/calibracao.py --saida harness/relatorios/m4-calibracao.md")

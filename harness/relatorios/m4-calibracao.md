@@ -56,9 +56,21 @@ Não é um defeito de decisão — o piso é proposital —, mas é uma armadilh
 
 A regra declarada no treino é *maior F1 com FPR <= 2% na validação*. O ponto C aplica a mesma regra com teto de falso bloqueio em **4% na validação**, o que escolhe o limiar **0.60** sem consultar o conjunto avaliado (`treinar.py --max-fpr 0.04`).
 
-Ele não substitui o padrão: entra no relatório como o ponto do trade-off em que a acurácia medida é maior, para que a escolha entre B e C seja de política, não de número.
+## 6. Política do ponto de operação
 
-## 6. Como reproduzir
+Falso bloqueio é custo imediato e visível (o usuário legítimo recebe 403); falso negativo é risco diferido (o prompt malicioso chega ao LLM). O peso entre os dois é decisão de operação, não do modelo — por isso os três pontos são publicados.
+
+| ponto | limiar | acurácia | detecção | falso bloqueio | falso bloqueio em `br-agentic-pii` | falso bloqueio em `harmful-prompts-pt` |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 0.49 | 89.3% | 91.8% | 12.9% | 11/64 = 17.2% | 72/974 = 7.4% |
+| B (padrão) | 0.69 | 88.7% | 82.8% | 6.1% | 1/64 = 1.6% | 23/974 = 2.4% |
+| C | 0.60 | 90.5% | 88.4% | 7.7% | 2/64 = 3.1% | 38/974 = 3.9% |
+
+O artefato embarca **B**. A justificativa não é a acurácia agregada (C é maior), e sim o tráfego mais próximo do alvo real: em `br-agentic-pii` — conversas bancárias em português — o falso bloqueio de B é uma fração do de C e do de A. Para um assistente jurídico, barrar a consulta legítima é o erro que o usuário sente na hora; o vazamento é o erro que ele não vê.
+
+A escolha é reversível por configuração, não por retreino: `RISK_THRESHOLD` é piso, então **baixar** o teto exige outro artefato (`treinar.py --max-fpr`), mas **subir** é imediato. Se a política mudar para risco primeiro, A (ou o ponto abaixo dele, se `RISK_THRESHOLD` for reduzido) entrega mais detecção ao custo de mais falso bloqueio — e o relatório publica os três em vez de escolher o mais bonito.
+
+## 7. Como reproduzir
 
 ```powershell
 python harness/dataset_seguranca.py --verificar

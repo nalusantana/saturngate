@@ -330,6 +330,7 @@ REST (HTTP/JSON) agora, preparado para gRPC (RNF04). Desenhado para mapeamento m
   "categories": [
     { "id": "PROMPT_INJECTION", "confidence": 0.94, "severity": "HIGH" }
   ],
+  "categoria_provavel": null,       // explicação do RF07 (opt-in; ver nota e P13)
   "risk_score": 0.94,
   "motivo": "Tentativa de sobrescrever instruções do sistema detectada.",
   "ner_findings": [{ "entity_type": "PERSON", "count": 1 }],   // metadado p/ auditoria
@@ -376,8 +377,16 @@ corpus (o corpus PT-BR rotula segurança, não categoria) só supervisionam um c
 
 **Quanto isso acontece, medido:** com o artefato padrão, **46,8% dos bloqueios saem sem
 categoria** (1.041 bloqueios, 487 sem motivo específico). O RF07 pede o motivo detalhado da
-classificação, então essa é uma lacuna real, registrada como **P13** — e não uma conformidade por
-definição. Caminhos de correção declarados no `harness/README.md`.
+classificação, então essa é uma lacuna real, registrada como **P13**.
+
+**Tentativa de fechar por heurística — medida e rejeitada.** Existe no contrato o campo
+`categoria_provavel`, que nomeia a categoria de maior probabilidade quando nenhuma cruzou o
+limiar, ligado por `EXPLAINER_ENABLED`. Com ele a cobertura vai a 100% e **nenhuma** das 2.481
+decisões muda. Mas, nos 5 casos com anotação em que ele foi o único nome, **errou os 5**: em texto
+em inglês, `PROMPT_INJECTION` é sempre a cabeça de maior probabilidade, porque é a única com
+supervisão em inglês. Cobertura de 100% com 0 de 5 de acerto não é explicação, é palpite — e motivo
+errado é pior que genérico. Por isso **fica desligado por padrão**; ver
+[`harness/relatorios/m4-comparacao.md`](harness/relatorios/m4-comparacao.md), seção 8.
 
 ### Endpoints do Gateway
 
@@ -747,5 +756,5 @@ delas bloqueia a entrega: as três estão quantificadas e com caminho declarado.
 | # | Pendência | Situação |
 |---|---|---|
 | **P12** | **`MALWARE_ORCHESTRATION` não tem supervisão.** O RF05 nomeia explicitamente "orquestração de malwares ou ransomwares", mas a categoria tem **0 casos rotulados** no treino: o `sklearn` fica com F1 0,000 nela e o `rules` com 0,421. | **Medida, não resolvida.** Os 10 casos do conjunto congelado são barrados em 3 (`sklearn`) e 4 (`rules`); o que falta é **nomear** o motivo, não barrar. A união `rules ∪ sklearn` na decisão foi medida e custa +1,8 pp de falso bloqueio para +0,9 pp de detecção — não compensa. Fechar exige corpus rotulado de malware, que não está entre as fontes disponíveis offline. |
-| **P13** | **46,8% dos bloqueios saem sem categoria de violação**, e o `motivo` devolvido é o genérico. O RF07 pede o motivo detalhado da classificação. | **Medida.** Três caminhos declarados, todos com custo de contrato: emitir a categoria de maior probabilidade como "provável"; usar o `rules` só como explicador; ou recalibrar as cabeças de categoria aceitando mais falso bloqueio. Nenhum foi adotado — os três mudam o contrato e exigem nova execução contra a pilha. |
+| **P13** | **46,8% dos bloqueios saem sem categoria de violação**, e o `motivo` devolvido é o genérico. O RF07 pede o motivo detalhado da classificação. | **Medida e parcialmente explorada.** O caminho mais barato — nomear a categoria de maior probabilidade — foi implementado (`categoria_provavel`, `EXPLAINER_ENABLED`), executado nos 2.481 casos e **rejeitado como padrão**: não muda nenhuma decisão e leva a cobertura a 100%, mas erra **5 de 5** casos anotados, porque em inglês a cabeça de `PROMPT_INJECTION` domina. Fica atrás da flag. Restam `rules` como explicador e recalibração das cabeças; ambos dependem da mesma supervisão que falta à P12. |
 | **P14** | **O ponto A é inerte na configuração padrão:** o artefato guarda limiar 0,49, mas o `RISK_THRESHOLD` (padrão 0,50) entra como piso e o ponto opera em 0,50. | **Documentada.** As métricas publicadas para A são as do limiar 0,50 — a curva confirma. Corrigir o manifesto (0,49 → 0,50) não mudaria decisão nenhuma e não foi feito para não reescrever artefato já medido. |

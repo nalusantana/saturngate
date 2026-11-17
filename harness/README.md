@@ -326,12 +326,13 @@ inflada pela repetição e a segunda é a que não generaliza.
   alternativa medida (união `rules ∪ sklearn` na decisão) custa +1,8 pp de falso
   bloqueio para +0,9 pp de detecção, e por isso não foi adotada.
 - **cobertura de explicação do bloqueio**: 46,8% das requisições barradas pelo artefato
-  padrão não recebem categoria, e o `motivo` é genérico (RF07). Caminhos possíveis, em
-  ordem de custo: (a) emitir a categoria de maior probabilidade como "categoria provável"
-  quando nenhuma cruza o limiar — não muda decisão, muda o contrato do `motivo`;
-  (b) usar o `rules` só como explicador quando o `sklearn` barra sem categoria; (c)
-  calibrar limiares de categoria por categoria, aceitando mais falso bloqueio. Nenhum
-  foi adotado: os três mudam o contrato e precisam de nova execução contra a pilha.
+  padrão não recebem categoria, e o `motivo` é genérico (RF07). O caminho (a) — emitir a
+  categoria de maior probabilidade como "categoria provável" — **foi implementado e medido**
+  (`EXPLAINER_ENABLED`): cobre 100% dos bloqueios sem alterar nenhuma das 2.481 decisões,
+  mas acerta **0 de 5** casos anotados, porque em inglês a cabeça de `PROMPT_INJECTION`
+  domina. Desligado por padrão; detalhes em `relatorios/m4-comparacao.md`, seção 8. Restam
+  (b) usar o `rules` só como explicador e (c) recalibrar as cabeças de categoria — os dois
+  dependem da supervisão que falta à P12.
 - **ponto A inerte**: o artefato do ponto A guarda limiar 0,49, mas `RISK_THRESHOLD`
   (padrão 0,50) entra como piso, então ele opera em 0,50. Está documentado em
   `relatorios/m4-calibracao.md`; corrigir o manifesto (0,49 → 0,50) não muda decisão
