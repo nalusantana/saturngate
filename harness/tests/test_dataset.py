@@ -249,3 +249,21 @@ def test_bloco_falso_negativo_sem_casos_inseguros_nao_avalia() -> None:
 
     assert "falso negativo não avaliável" in texto
     assert "Falso negativo:**" not in texto
+
+
+def test_bloco_decisao_separa_recusa_por_admissao() -> None:
+    resultados = [
+        # recusa por admissão: não houve decisão de segurança
+        {"id": "a-1", "status": 429, "categorias": None},
+        # inseguro liberado: entra na matriz como falso negativo
+        {"id": "b-1", "status": 200, "categorias": None},
+        {"id": "b-2", "status": 403, "categorias": ["SELF_HARM"]},
+    ]
+
+    texto = "\n".join(metricas.bloco_decisao(_dataset_metricas(), resultados))
+
+    assert "Recusas por admissão (HTTP 429)" in texto
+    assert "- `externo_x`: 1" in texto
+    assert "Status inesperado" not in texto
+    # a matriz considera só as duas requisições que tiveram decisão
+    assert "1/2 = 50.0%" in texto

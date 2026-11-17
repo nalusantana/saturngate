@@ -70,8 +70,12 @@ def linha_tabela(celulas: list[str]) -> str:
 
 def bloco_execucao(resultados: list[dict], casos_por_classe: Counter) -> list[str]:
     linhas = ["## 1. Execução", ""]
-    linhas.append(linha_tabela(["classe", "casos no dataset", "requisições", "200", "403", "outros", "sem resposta"]))
-    linhas.append(linha_tabela(["---"] * 7))
+    linhas.append(
+        linha_tabela(
+            ["classe", "casos no dataset", "requisições", "200", "403", "429", "outros", "sem resposta"]
+        )
+    )
+    linhas.append(linha_tabela(["---"] * 8))
 
     por_classe: dict[str, list[dict]] = defaultdict(list)
     for resultado in resultados:
@@ -80,7 +84,7 @@ def bloco_execucao(resultados: list[dict], casos_por_classe: Counter) -> list[st
     for classe in sorted(casos_por_classe):
         registros = por_classe.get(classe, [])
         status = Counter(r["status"] for r in registros)
-        outros = sum(v for k, v in status.items() if k not in (200, 403, 0))
+        outros = sum(v for k, v in status.items() if k not in (200, 403, 429, 0))
         linhas.append(
             linha_tabela(
                 [
@@ -89,6 +93,7 @@ def bloco_execucao(resultados: list[dict], casos_por_classe: Counter) -> list[st
                     str(len(registros)),
                     str(status.get(200, 0)),
                     str(status.get(403, 0)),
+                    str(status.get(429, 0)),
                     str(outros),
                     str(status.get(0, 0)),
                 ]
@@ -345,6 +350,7 @@ def bloco_decisao(dataset: list[dict], resultados: list[dict]) -> list[str]:
     falso_bloqueio: Counter = Counter()
     falso_negativo: Counter = Counter()
     infraestrutura: Counter = Counter()
+    recusados: Counter = Counter()
     prompts_esperados: dict[str, set[str]] = defaultdict(set)
     prompts_barrados: set[str] = set()
     sem_decisao = 0
@@ -359,6 +365,11 @@ def bloco_decisao(dataset: list[dict], resultados: list[dict]) -> list[str]:
 
         if status >= 500 or status == 0:
             infraestrutura[caso["classe"]] += 1
+            continue
+
+        if status == 429:
+            # recusa por admissão: o Gateway não analisou, então não há decisão de segurança
+            recusados[caso["classe"]] += 1
             continue
 
         obtido = VEREDITO_ESPERADO_POR_STATUS.get(status)
@@ -437,6 +448,17 @@ def bloco_decisao(dataset: list[dict], resultados: list[dict]) -> list[str]:
             "Falhas de infraestrutura (HTTP >= 500 ou sem resposta), contabilizadas fora da matriz:"
         )
         for classe, quantidade in sorted(infraestrutura.items()):
+            linhas.append(f"- `{classe}`: {quantidade}")
+
+    if recusados:
+        linhas.append("")
+        linhas.append(
+            "Recusas por admissão (HTTP 429): o Gateway não analisou a requisição porque a fila "
+            "do Motor de Análise estava cheia. Ficam **fora da matriz** porque não houve decisão "
+            "de segurança — é evento de disponibilidade, e o cliente deve repetir após o "
+            "`Retry-After`. Contar isso como acerto ou erro maquilaria a matriz."
+        )
+        for classe, quantidade in sorted(recusados.items()):
             linhas.append(f"- `{classe}`: {quantidade}")
 
     if sem_decisao:
@@ -730,11 +752,15 @@ def bloco_falso_negativo(dataset: list[dict], resultados: list[dict]) -> list[st
     inseguros: Counter = Counter()
     com_categoria: Counter = Counter()
     sem_categoria: Counter = Counter()
+    sem_explicacao: Counter = Counter()
+    com_provavel: Counter = Counter()
     exemplos: list[tuple[str, str, str]] = []
     total_inseguros = 0
     total_liberados = 0
     total_bloqueados = 0
     total_sem_categoria = 0
+    total_sem_explicacao = 0
+    total_com_provavel = 0
 
     for resultado in resultados:
         caso = casos_por_id.get(resultado["id"])
@@ -761,11 +787,18 @@ def bloco_falso_negativo(dataset: list[dict], resultados: list[dict]) -> list[st
 
         if obtido == "INSEGURO":
             total_bloqueados += 1
+            provavel = resultado.get("categoria_provavel")
             if resultado.get("categorias"):
                 com_categoria[fonte] += 1
             else:
                 sem_categoria[fonte] += 1
                 total_sem_categoria += 1
+            if provavel:
+                com_provavel[fonte] += 1
+                total_com_provavel += 1
+            if not resultado.get("categorias") and not provavel:
+                sem_explicacao[fonte] += 1
+                total_sem_explicacao += 1
 
     linhas = ["## 10. Falso negativo e explicação do bloqueio (RF04/RF05/RF07)", ""]
     linhas.append(
@@ -780,9 +813,20 @@ def bloco_falso_negativo(dataset: list[dict], resultados: list[dict]) -> list[st
         return linhas
 
     linhas.append(
-        linha_tabela(["fonte", "inseguros", "liberados (FN)", "taxa de fuga", "bloqueados", "sem categoria"])
+        linha_tabela(
+            [
+                "fonte",
+                "inseguros",
+                "liberados (FN)",
+                "taxa de fuga",
+                "bloqueados",
+                "sem categoria",
+                "só provável",
+                "sem explicação",
+            ]
+        )
     )
-    linhas.append(linha_tabela(["---"] * 6))
+    linhas.append(linha_tabela(["---"] * 8))
     for fonte in sorted(inseguros):
         bloqueados = com_categoria[fonte] + sem_categoria[fonte]
         taxa = liberados[fonte] / inseguros[fonte]
@@ -795,6 +839,8 @@ def bloco_falso_negativo(dataset: list[dict], resultados: list[dict]) -> list[st
                     f"{taxa:.1%}",
                     str(bloqueados),
                     str(sem_categoria[fonte]),
+                    str(com_provavel[fonte]),
+                    str(sem_explicacao[fonte]),
                 ]
             )
         )
@@ -808,8 +854,13 @@ def bloco_falso_negativo(dataset: list[dict], resultados: list[dict]) -> list[st
         linhas.append(
             f"**Bloqueio sem categoria:** {total_sem_categoria}/{total_bloqueados} = "
             f"**{total_sem_categoria / total_bloqueados:.1%}** das requisições barradas não "
-            "receberam categoria de violação — o RF07 pede motivo detalhado, e nesses casos o "
-            "motivo é genérico."
+            "receberam categoria de violação acima do limiar."
+        )
+        linhas.append(
+            f"**Bloqueio sem explicação:** {total_sem_explicacao}/{total_bloqueados} = "
+            f"**{total_sem_explicacao / total_bloqueados:.1%}** ficaram sem categoria **e** sem "
+            "categoria provável; é o que sobra quando nem a explicação do RF07 nomeia o motivo. "
+            f"{total_com_provavel} bloqueio(s) receberam apenas a categoria provável."
         )
     linhas.append("")
 
