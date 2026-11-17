@@ -429,7 +429,7 @@ saturngate/
 │   │   ├── schemas.py          # contrato compatível com proto
 │   │   ├── config.py           # variáveis de ambiente e padrões
 │   │   ├── nlp/                # RF03 · Presidio + spaCy pt-BR (M3)
-│   │   └── classify/           # rules (M1) | sklearn (M4) | transformer (M5)
+│   │   └── classify/           # rules (M1) | sklearn (M4); transformer fora do escopo (D11)
 │   ├── tests/                  # pytest: contrato, classificação, NER e backend sklearn
 │   ├── training/
 │   │   └── treinar.py          # treino do backend sklearn + manifesto com hashes e limiares
@@ -441,8 +441,9 @@ saturngate/
 ├── harness/                    # avaliação do artefato (RF02, RF03, RNF05, RF07, RN01)
 │   ├── gerador.py              # dataset sintético de PII, com semente fixa
 │   ├── cliente.py              # cliente simulado que exercita o Gateway
-│   ├── carga.py                # carga concorrente: throughput e latência por nível (M4/P11)
-│   ├── metricas.py             # recall, vazamento, falso bloqueio, categorias e latência
+│   ├── carga.py                # carga concorrente: throughput, latência e recusas por nível (M5/P11)
+│   ├── metricas.py             # recall, vazamento, falso negativo, explicação, categorias e latência
+│   ├── calibracao.py           # replica o artefato fora da pilha: curva de limiares (M5)
 │   ├── corpora/                # carregadores somente-leitura + manifesto de proveniência
 │   ├── dataset_seguranca.py    # conjunto congelado de treino/avaliação (M4.1)
 │   ├── duplicidade.py          # MinHash + LSH para separar treino e avaliação
