@@ -407,6 +407,7 @@ saturngate/
 ├── requirements-harness.txt    # dependências do harness (pyarrow, pytest)
 ├── requirements-baseline.txt   # dependências só da comparação externa (torch, transformers)
 ├── README.md
+├── .github/workflows/ci.yml    # CI: gateway, motor de análise, harness e auditoria de docs
 ├── docs/
 │   ├── README.md               # índice das modelagens
 │   └── modelagem/              # modelagens (PNG + .drawio editável)
@@ -436,7 +437,8 @@ saturngate/
 │   ├── training/
 │   │   └── treinar.py          # treino do backend sklearn + manifesto com hashes e limiares
 │   ├── models/
-│   │   ├── sklearn-v1.joblib   # artefato treinado (não versionado)
+│   │   ├── sklearn-v1.joblib   # artefato treinado, ponto B (não versionado)
+│   │   ├── sklearn-v1-a.joblib # artefato treinado, ponto A (não versionado)
 │   │   └── sklearn-v1.json     # manifesto versionado: métricas, limiares, curva, ambiente
 │   ├── requirements.txt
 │   └── Dockerfile
@@ -447,9 +449,11 @@ saturngate/
 │   ├── metricas.py             # recall, vazamento, falso negativo, explicação, categorias e latência
 │   ├── calibracao.py           # replica o artefato fora da pilha: curva de limiares (M5)
 │   ├── baseline_externo.py     # roda um guardrail de terceiro nos mesmos casos (M4.3)
+│   ├── pre_teste.py            # pré-teste de dígito verificador nos corpora de PII
 │   ├── corpora/                # carregadores somente-leitura + manifesto de proveniência
 │   ├── dataset_seguranca.py    # conjunto congelado de treino/avaliação (M4.1)
 │   ├── duplicidade.py          # MinHash + LSH para separar treino e avaliação
+│   ├── tests/                  # pytest do harness
 │   ├── dados/                  # saída gerada, não versionada
 │   └── relatorios/             # relatórios de avaliação versionados
 ├── mock-llm/                   # mock da API do LLM — biblioteca padrão do Python (D7)
@@ -468,13 +472,40 @@ saturngate/
 
 Pré-requisitos: **Docker** com o daemon em execução e **Docker Compose**.
 
-```bash
-cp .env.example .env      # opcional — os padrões do Compose já funcionam
-docker compose up --build
+São dois caminhos, e a diferença é o classificador.
 
-# escalar o Motor de Análise (RN01): cada réplica é um processo com o próprio lock
-docker compose up -d --scale analyzer=4
+**1. Padrão (`rules`) — não precisa de artefato nem de treino**
+
+```bash
+cp .env.example .env          # opcional: os padrões do Compose já funcionam
+docker compose up --build     # primeiro plano; use -d para segundo plano
+docker compose down           # encerra e remove os contêineres
 ```
+
+**2. Supervisionado (`sklearn`) — o artefato é treinado antes e entra na imagem**
+
+O `.joblib` não é versionado, o `Dockerfile` o copia de `analyzer/models/` e o treino depende dos
+corpora externos. A partir da raiz, com o venv do Motor já instalado (a seção *Sem Docker* mostra
+como criá-lo):
+
+```powershell
+# 1. baixa e confere os corpora externos (precisa de rede)
+.\analyzer\venv\Scripts\python.exe harness/corpora/baixar.py --tudo
+
+# 2. monta os conjuntos congelados de treino e avaliação
+.\analyzer\venv\Scripts\python.exe harness/dataset_seguranca.py --construir
+
+# 3. treina o artefato e grava o manifesto ao lado dele
+.\analyzer\venv\Scripts\python.exe analyzer/training/treinar.py
+
+# 4. sobe com o backend supervisionado
+$env:CLASSIFIER_BACKEND="sklearn"
+docker compose up --build
+```
+
+Sem o passo 3, o Motor falha no startup com a mensagem de como treinar — a postura fechada do D6
+também vale para artefato ausente. `CLASSIFIER_MODEL_PATH` permite apontar para outro artefato
+(o do ponto A, por exemplo) sem recompilar nada.
 
 | Serviço | URL |
 |---|---|
@@ -485,24 +516,40 @@ docker compose up -d --scale analyzer=4
 A escala por réplicas está medida em [`harness/relatorios/m5-escala.md`](harness/relatorios/m5-escala.md):
 quatro réplicas entregam 4,2× de vazão e p95 3,4× menor em 32 clientes.
 
+```bash
+docker compose up -d --scale analyzer=4   # cada réplica é um processo com o próprio lock
+```
+
+**Se as portas estiverem ocupadas**, ajuste `GATEWAY_PORT`, `ANALYZER_PORT_RANGE` e `MOCK_LLM_PORT`
+no `.env`; o `smoke.ps1` recebe `-GatewayUrl` e `-AnalyzerUrl` quando elas mudam. Alterar apenas a
+porta publicada no host não afeta a rede interna do Compose.
+
 ### Sem Docker (alternativa para desenvolvimento)
 
-Os três serviços rodam nativamente, o que é útil quando o daemon do Docker não está disponível.
+Os três serviços rodam nativamente — útil quando o daemon do Docker não está disponível.
+Requisitos: **Python 3.11** (versão do `requirements.txt`) e **Go 1.24** (versão do `go.mod`).
 
 ```powershell
+# uma vez: ambiente do Motor de Análise
+cd analyzer
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+cd ..
+
+# treino — só para o backend sklearn, e só depois de baixar os corpora:
+#   python harness/corpora/baixar.py --tudo
+#   python harness/dataset_seguranca.py --construir
+#   .\analyzer\venv\Scripts\python.exe analyzer/training/treinar.py
+
 # terminal 1 — mock da API do LLM
 $env:PORT="9000"; python mock-llm\server.py
 
 # terminal 2 — Motor de Análise
 cd analyzer
-python -m venv venv
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
 # o serviço lê apenas variáveis de ambiente (não lê .env) e o NER tem padrão
 # desligado no código: sem esta linha o M3 fica inativo neste modo de execução
 $env:NER_ENABLED="true"
-# classificador supervisionado (M4): treine antes, no diretório raiz
-#   .\analyzer\venv\Scripts\python.exe analyzer/training/treinar.py
-$env:CLASSIFIER_BACKEND="sklearn"
+$env:CLASSIFIER_BACKEND="sklearn"   # ou "rules", que não exige artefato
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # terminal 3 — Gateway de Segurança
@@ -516,11 +563,9 @@ No modo nativo, `GET /health` do Motor de Análise informa `ner_enabled` e `ner_
 se o modelo pt-BR não estiver instalado, a aplicação falha no startup em vez de degradar em
 silêncio.
 
-**Backend supervisionado.** `CLASSIFIER_BACKEND=sklearn` exige o artefato treinado. Sem ele o
-serviço falha no startup com a mensagem de como treinar — a postura fechada do D6 também vale
-para artefato ausente. O caminho pode ser trocado por `CLASSIFIER_MODEL_PATH`, o que permite
-medir dois pontos de operação sem recompilar nada. No Docker, o `Dockerfile` copia `models/`;
-como o `.joblib` não é versionado, é preciso treinar antes do `docker compose build`.
+Para conferir o que está rodando sem abrir configuração: `GET /health` do Motor devolve o backend
+e a versão do modelo, e o do Gateway devolve a política ativa (`fail_mode`, `mask_style`,
+`analyzer_max_inflight`, `admission_timeout_ms`).
 
 ### Verificação
 
