@@ -456,7 +456,8 @@ saturngate/
 │   ├── server.py
 │   └── Dockerfile
 └── scripts/
-    └── smoke.ps1               # verificação ponta a ponta da stack
+    ├── smoke.ps1               # verificação ponta a ponta da stack
+    └── auditoria-docs.py       # consistência de links, variáveis e números (roda no CI)
 ```
 
 ---
@@ -530,6 +531,12 @@ cd gateway; go vet ./...; go test ./... -count=1; gofmt -l .
 # testes do Motor de Análise
 cd analyzer; .\venv\Scripts\python.exe -m pytest
 
+# testes do harness
+python -m pytest harness/tests -q
+
+# consistência da documentação e da configuração (roda no CI, job `docs`)
+python scripts/auditoria-docs.py
+
 # fluxo ponta a ponta, com a stack em execução
 .\scripts\smoke.ps1
 ```
@@ -541,11 +548,12 @@ saiu do Gateway — a garantia exigida pelo RNF05.
 | Verificação | Resultado |
 |---|---|
 | `go build ./...`, `go vet ./...` e `gofmt -l .` | ✅ sem erros e nenhum arquivo fora de formato |
-| `go test ./...` no Gateway | ✅ 93 casos (56 funções e 37 subcasos) nos 7 pacotes: sanitização, fluxo HTTP com contexto, Vault, configuração, auditoria e clientes |
-| `pytest` no Motor de Análise | ✅ 81 testes: contrato, classificação por regras, NER contextual, contexto multi-mensagem e backend `sklearn` (contrato, limiares, artefato ausente/corrompido) |
-| `pytest harness/tests` | ✅ 31 testes: loaders de corpus, mapeamento de categorias, deduplicação, congelamento do conjunto e blocos de métrica |
+| `go test ./...` no Gateway | ✅ todos os pacotes: sanitização, fluxo HTTP com contexto e admissão, Vault, configuração, auditoria e clientes |
+| `pytest` no Motor de Análise | ✅ contrato, classificação por regras, NER contextual, contexto multi-mensagem, backend `sklearn` (contrato, limiares, artefato ausente/corrompido), limites de payload e determinismo do treino |
+| `pytest harness/tests` | ✅ loaders de corpus, mapeamento de categorias, deduplicação, congelamento do conjunto, blocos de métrica, intervalos de confiança e resumo de carga |
+| `scripts/auditoria-docs.py` | ✅ links internos, variáveis de ambiente, números do README e scripts citados |
 | `scripts/smoke.ps1` ponta a ponta | ✅ 15 verificações com o backend `rules` e com o `sklearn`; 16 com `VAULT_API_KEY` definida, que acrescenta a recusa sem chave |
-| GitHub Actions | ✅ [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda as três suítes em `push` para a `main` e em `pull_request` |
+| GitHub Actions | ✅ [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda as suítes, o build e a auditoria de docs em `push` para a `main` e em `pull_request` |
 
 O `scripts/smoke.ps1` foi ajustado no M4: a checagem do RF07 passou a exigir **motivo detalhado**
 e categorias dentro da taxonomia, não a presença de categoria. O backend supervisionado pode

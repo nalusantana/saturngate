@@ -76,3 +76,17 @@ jobs:
 
       - name: testes
         run: python -m pytest harness/tests -q
+
+  docs:
+    name: docs (links, variaveis e numeros)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # sem dependencias: o script usa apenas a biblioteca padrao
+      - name: auditoria de consistencia
+        run: python scripts/auditoria-docs.py
