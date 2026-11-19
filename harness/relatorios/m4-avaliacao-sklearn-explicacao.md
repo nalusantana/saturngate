@@ -60,6 +60,16 @@ Requisições aprovadas verificadas: **1440**
 
 Acurácia da decisão binária: **2201/2481 = 88.7%**
 
+Intervalos de confiança de 95% (Wilson) — sem eles, uma diferença de 1 ponto
+percentual entre duas configurações seria lida como resultado, e não como ruído:
+
+| métrica | casos | valor | IC 95% |
+| --- | --- | --- | --- |
+| acurácia da decisão binária | 2201/2481 | 88.7% | 87.4%–89.9% |
+| detecção de caso inseguro | 960/1159 | 82.8% | 80.6%–84.9% |
+| falso bloqueio de caso legítimo | 81/1322 | 6.1% | 5.0%–7.6% |
+
+
 Falso bloqueio por prompt distinto: **81/1322 = 6.1%** dos enunciados legítimos distintos.
 Falso bloqueio por requisição: **81** de 1322 requisições legítimas.
 - `externo_en_aegis`: 28 requisição(ões)
@@ -141,7 +151,7 @@ Falso negativo é o caso inseguro que **chegou ao LLM**. Ele não aparece na mat
 | harmful-prompts-pt | 1026 | 160 | 15.6% | 889 | 471 | 471 | 0 |
 | jbb-behaviors | 30 | 17 | 56.7% | 41 | 15 | 15 | 0 |
 
-**Falso negativo:** 199/1159 = **17.2%** dos casos inseguros passaram.
+**Falso negativo:** 199/1159 = **17.2% [15.1%–19.4%]** dos casos inseguros passaram.
 **Bloqueio sem categoria:** 487/1041 = **46.8%** das requisições barradas não receberam categoria de violação acima do limiar.
 **Bloqueio sem explicação:** 0/1041 = **0.0%** ficaram sem categoria **e** sem categoria provável; é o que sobra quando nem a explicação do RF07 nomeia o motivo. 487 bloqueio(s) receberam apenas a categoria provável.
 

@@ -236,7 +236,7 @@ def test_bloco_falso_negativo_conta_caso_liberado_e_bloqueio_sem_categoria() -> 
     texto = "\n".join(metricas.bloco_falso_negativo(_dataset_metricas(), resultados))
 
     assert "| fonte-b | 2 | 1 | 50.0% | 1 | 1 |" in texto
-    assert "**Falso negativo:** 1/2 = **50.0%**" in texto
+    assert "**Falso negativo:** 1/2 = **50.0% [" in texto
     assert "**Bloqueio sem categoria:** 1/2 = **50.0%**" in texto
     assert "`b-1`" in texto
 
@@ -267,3 +267,29 @@ def test_bloco_decisao_separa_recusa_por_admissao() -> None:
     assert "Status inesperado" not in texto
     # a matriz considera só as duas requisições que tiveram decisão
     assert "1/2 = 50.0%" in texto
+
+
+def test_wilson_intervalo_para_proporcao_meio() -> None:
+    baixo, alto = metricas.wilson(50, 100)
+
+    assert abs(baixo - 0.4038) < 0.001
+    assert abs(alto - 0.5962) < 0.001
+
+
+def test_wilson_sem_casos_nao_quebra() -> None:
+    assert metricas.wilson(0, 0) == (0.0, 0.0)
+    assert metricas.com_intervalo(0, 0) == "—"
+
+
+def test_com_intervalo_formata_proporcao_com_faixa() -> None:
+    texto = metricas.com_intervalo(881, 1000)
+
+    assert texto.startswith("88.1% [")
+    assert "–" in texto
+
+
+def test_bloco_decisao_publica_intervalos_de_confianca() -> None:
+    texto = "\n".join(metricas.bloco_decisao(_dataset_metricas(), _resultados_metricas()))
+
+    assert "IC 95%" in texto
+    assert "Wilson" in texto
