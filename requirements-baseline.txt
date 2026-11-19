@@ -1,0 +1,14 @@
+# Dependências do baseline externo (comparação, não do artefato)
+#   .\analyzer\venv\Scripts\python.exe -m pip install -r requirements-baseline.txt
+#
+# Só são necessárias para rodar `harness/baseline_externo.py`, que classifica o conjunto
+# congelado com um modelo de terceiro. O artefato (Gateway + Motor de Análise) não usa
+# torch nem transformers: a comparação é um instrumento de avaliação, não uma dependência
+# de execução — por isso este arquivo é separado de analyzer/requirements.txt.
+#
+# torch: instalar pelo índice CPU para não baixar as bibliotecas CUDA:
+#   python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch
+transformers
+sentencepiece
+protobuf
