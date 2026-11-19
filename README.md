@@ -404,6 +404,8 @@ errado é pior que genérico. Por isso **fica desligado por padrão**; ver
 saturngate/
 ├── docker-compose.yml          # orquestração dos serviços
 ├── .env.example                # variáveis de ambiente (padrões do projeto)
+├── requirements-harness.txt    # dependências do harness (pyarrow, pytest)
+├── requirements-baseline.txt   # dependências só da comparação externa (torch, transformers)
 ├── README.md
 ├── docs/
 │   ├── README.md               # índice das modelagens
@@ -444,6 +446,7 @@ saturngate/
 │   ├── carga.py                # carga concorrente: throughput, latência e recusas por nível (M5/P11)
 │   ├── metricas.py             # recall, vazamento, falso negativo, explicação, categorias e latência
 │   ├── calibracao.py           # replica o artefato fora da pilha: curva de limiares (M5)
+│   ├── baseline_externo.py     # roda um guardrail de terceiro nos mesmos casos (M4.3)
 │   ├── corpora/                # carregadores somente-leitura + manifesto de proveniência
 │   ├── dataset_seguranca.py    # conjunto congelado de treino/avaliação (M4.1)
 │   ├── duplicidade.py          # MinHash + LSH para separar treino e avaliação
@@ -599,6 +602,9 @@ python harness/carga.py --niveis 4,16,32 --requisicoes 100 `
 
 # curva de limiares e falso negativo, sem subir a pilha (M4.2)
 python harness/calibracao.py --saida harness/relatorios/m4-calibracao.md
+
+# comparação com classificador externo, nos mesmos casos (M4.3; exige requirements-baseline.txt)
+python harness/baseline_externo.py --saida harness/relatorios/m4-baseline-externo.md
 ```
 
 As decisões de método e a lista de pendências estão no [`harness/README.md`](harness/README.md);
@@ -658,6 +664,24 @@ Limitações declaradas no relatório: `MALWARE_ORCHESTRATION` não tem nenhum c
 0,000 na categoria); `SELF_HARM` e `ABUSE_MATERIALS` têm 12 e 5 positivos (`SELF_HARM` não separou
 e a cabeça foi removida); `JAILBREAK` só existe como proxy de treino. O teto de ~110 req/s por
 instância está na seção de pendências.
+
+**Comparação com um classificador de terceiro** (`protectai/deberta-v3-base-prompt-injection-v2`,
+Apache-2.0), rodado nos mesmos 2.481 casos — relatório em
+[`harness/relatorios/m4-baseline-externo.md`](harness/relatorios/m4-baseline-externo.md):
+
+| métrica | guardrail externo | `sklearn` B |
+|---|---|---|
+| acurácia binária | 56,4% | **88,7%** |
+| detecção | 30,5% | **82,8%** |
+| falso bloqueio | 20,9% | **6,1%** |
+| F1 em injeção (`deepset`, 113 casos) | 0,557 | **0,816** |
+
+O resultado **não** autoriza dizer que o artefato é melhor em geral, e o relatório registra por
+quê: o modelo externo é de inglês num conjunto 80,6% em português (ele barra 68,8% das conversas
+bancárias legítimas), o `sklearn` treinou com o split de treino de uma das fontes avaliadas, e os
+dois respondem perguntas diferentes (uma categoria contra sete). O que fica sólido é o recorte que
+importa: **um guardrail genérico não cobre tráfego jurídico/contábil em português**, e a lacuna é de
+dado no idioma e no domínio, não de modelo maior.
 
 ---
 

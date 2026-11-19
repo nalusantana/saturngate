@@ -206,6 +206,28 @@ python harness/metricas.py --dataset harness/dados/avaliacao.jsonl `
     --resultados harness/dados/resultados-avaliacao-sklearn-fpr2.jsonl
 ```
 
+## Baseline externo (M4.3)
+
+Até o M4.3 a única comparação do artefato era contra a própria heurística (`rules`). O
+`baseline_externo.py` fecha isso rodando um classificador **de terceiro** nos mesmos 2.481
+casos do conjunto congelado: `protectai/deberta-v3-base-prompt-injection-v2` (Apache-2.0),
+o guardrail aberto de injeção de prompt mais próximo do que o SaturnGate faz.
+
+```powershell
+# dependências separadas: o artefato não usa torch
+.\analyzer\venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+.\analyzer\venv\Scripts\python.exe -m pip install -r requirements-baseline.txt
+python harness/baseline_externo.py --saida harness/relatorios/m4-baseline-externo.md
+```
+
+Resultado: o artefato fica com 88,7% de acurácia contra 56,4%, 6,1% de falso bloqueio contra
+20,9%, e F1 0,816 contra 0,557 em injeção no `deepset`. O relatório registra as três razões
+pelas quais isso **não** vira "melhor em geral": idioma (o externo é de inglês num conjunto
+80,6% em português e barra 68,8% do `br-agentic-pii` legítimo), sobreposição de treino (o
+`sklearn` treinou com o split de treino de uma das fontes avaliadas) e alvo diferente (uma
+categoria contra sete). O recorte que sobra é o que interessa: guardrail genérico não cobre
+tráfego jurídico/contábil em português.
+
 ## Carga concorrente (RN01 / P11)
 
 O `cliente.py` mede uma requisição por vez, o que não responde ao RN01. O `carga.py`

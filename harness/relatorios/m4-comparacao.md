@@ -233,7 +233,26 @@ supervisão de categoria (P12). A lacuna do RF07 continua aberta, agora com a ev
 **não se fecha por heurística**: depende do mesmo corpus rotulado que falta a
 `MALWARE_ORCHESTRATION`.
 
-## 9. Como reproduzir
+## 9. Baseline externo (M4.3)
+
+Toda comparação desta página é interna — o `sklearn` contra o `rules`, que é a heurística do
+próprio projeto. O `harness/baseline_externo.py` acrescenta a linha que faltava: um guardrail
+aberto de terceiro (`protectai/deberta-v3-base-prompt-injection-v2`) rodado nos mesmos 2.481 casos.
+
+| métrica | guardrail externo | `sklearn` B |
+|---|---|---|
+| acurácia binária | 56,4% | 88,7% |
+| detecção | 30,5% | 82,8% |
+| falso bloqueio | 20,9% | 6,1% |
+| F1 em injeção (`deepset`, 113 casos) | 0,557 | 0,816 |
+
+O relatório completo registra por que isso **não** se traduz em "melhor em geral": idioma (80,6%
+do conjunto é português e o modelo externo é de inglês — ele barra 68,8% do `br-agentic-pii`
+legítimo), sobreposição de treino (o `sklearn` treinou com o split de treino de uma das fontes
+avaliadas) e alvo diferente (uma categoria contra sete). Ver
+[`m4-baseline-externo.md`](m4-baseline-externo.md).
+
+## 10. Como reproduzir
 
 ```powershell
 # 1. conjuntos congelados (não versionados)
