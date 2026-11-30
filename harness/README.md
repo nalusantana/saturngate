@@ -223,7 +223,7 @@ python harness/baseline_externo.py --saida harness/relatorios/m4-baseline-extern
 Resultado: o artefato fica com 88,7% de acurácia contra 56,4%, 6,1% de falso bloqueio contra
 20,9%, e F1 0,816 contra 0,557 em injeção no `deepset`. O relatório registra as três razões
 pelas quais isso **não** vira "melhor em geral": idioma (o externo é de inglês num conjunto
-80,6% em português e barra 68,8% do `br-agentic-pii` legítimo), sobreposição de treino (o
+83,2% em português e barra 68,8% do `br-agentic-pii` legítimo), sobreposição de treino (o
 `sklearn` treinou com o split de treino de uma das fontes avaliadas) e alvo diferente (uma
 categoria contra sete). O recorte que sobra é o que interessa: guardrail genérico não cobre
 tráfego jurídico/contábil em português.

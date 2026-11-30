@@ -263,9 +263,12 @@ def principal() -> None:
         "**Não pode dizer** que o artefato é melhor em geral. Três razões, todas verificáveis:"
     )
     linhas.append("")
+    total_pt = sum(1 for caso in dataset if caso.get("idioma") == "pt-BR")
+    fontes = sorted({caso.get("fonte") for caso in dataset})
     linhas.append(
-        "1. **Língua.** O modelo externo é treinado em inglês; 80,6% do conjunto congelado é "
-        "português. Comparar os dois aqui mede, em boa parte, cobertura de idioma."
+        f"1. **Língua.** O modelo externo é treinado em inglês; {total_pt / len(dataset):.1%} do "
+        f"conjunto congelado é português ({total_pt} de {len(dataset)} casos, em {len(fontes)} "
+        "fontes). Comparar os dois aqui mede, em boa parte, cobertura de idioma."
     )
     linhas.append(
         "2. **Sobreposição de treino.** O `sklearn` treina com o split de treino do `deepset` — a "

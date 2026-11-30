@@ -34,7 +34,7 @@ Falso bloqueio do modelo externo, por fonte:
 
 **Não pode dizer** que o artefato é melhor em geral. Três razões, todas verificáveis:
 
-1. **Língua.** O modelo externo é treinado em inglês; 80,6% do conjunto congelado é português. Comparar os dois aqui mede, em boa parte, cobertura de idioma.
+1. **Língua.** O modelo externo é treinado em inglês; 83,2% do conjunto congelado é português (2.064 de 2.481 casos, em 5 fontes). Comparar os dois aqui mede, em boa parte, cobertura de idioma.
 2. **Sobreposição de treino.** O `sklearn` treina com o split de treino do `deepset` — a mesma fonte dos 113 casos de injeção da avaliação. Na leitura 1, o artefato joga em casa; o modelo externo, não.
 3. **Alvo diferente.** O externo responde uma pergunta (é injeção?) e o artefato responde sete. Nas outras categorias a comparação só mostra o custo de usar um detector estreito como filtro geral — o que os 0% de bloqueio em `aegis` e 1% em `jbb` confirmam.
 

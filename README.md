@@ -730,7 +730,7 @@ Apache-2.0), rodado nos mesmos 2.481 casos — relatório em
 | F1 em injeção (`deepset`, 113 casos) | 0,557 | **0,816** |
 
 O resultado **não** autoriza dizer que o artefato é melhor em geral, e o relatório registra por
-quê: o modelo externo é de inglês num conjunto 80,6% em português (ele barra 68,8% das conversas
+quê: o modelo externo é de inglês num conjunto 83,2% em português (ele barra 68,8% das conversas
 bancárias legítimas), o `sklearn` treinou com o split de treino de uma das fontes avaliadas, e os
 dois respondem perguntas diferentes (uma categoria contra sete). O que fica sólido é o recorte que
 importa: **um guardrail genérico não cobre tráfego jurídico/contábil em português**, e a lacuna é de

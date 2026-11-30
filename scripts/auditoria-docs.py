@@ -37,7 +37,10 @@ SCRIPT_CITADO = re.compile(r"python\s+(harness/[\w/.\-]+\.py)")
 VARIAVEIS_INTERNAS = {"PORT", "MODEL_NAME"}
 
 # números que o README afirma e que precisam existir em algum relatório
-NUMEROS_DO_README = ("88,7%", "82,8%", "6,1%", "17,2%", "46,8%", "0,612")
+# 83,2% é a fração de português no conjunto congelado: estava escrita à mão em
+# três lugares e sobreviveu a uma correção que mudou o valor nos relatórios,
+# então passa a ser verificada como as demais.
+NUMEROS_DO_README = ("88,7%", "82,8%", "6,1%", "17,2%", "46,8%", "0,612", "83,2%")
 
 
 def arquivos(padrao: str, base: Path = RAIZ) -> list[Path]:

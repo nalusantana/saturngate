@@ -52,8 +52,8 @@ reportar os dois em vez de escolher o mais bonito depois de ver o resultado.
 
 O ponto de operação calibrado na validação **não transfere exatamente** para o
 conjunto avaliado: a validação é dominada pelo corpus PT-BR (91% dos casos de
-treino), enquanto a avaliação tem 2.000 casos PT e 481 em inglês, de quatro fontes
-diferentes. O FPR medido (6,1% no ponto B) é três vezes o da validação (1,9%). Esse
+treino), enquanto a avaliação tem 2.064 casos em português e 417 em inglês, de cinco
+fontes diferentes. O FPR medido (6,1% no ponto B) é três vezes o da validação (1,9%). Esse
 deslocamento é um resultado, não um acidente — é a diferença entre validação interna
 e generalização entre corpora.
 
@@ -246,7 +246,7 @@ aberto de terceiro (`protectai/deberta-v3-base-prompt-injection-v2`) rodado nos 
 | falso bloqueio | 20,9% | 6,1% |
 | F1 em injeção (`deepset`, 113 casos) | 0,557 | 0,816 |
 
-O relatório completo registra por que isso **não** se traduz em "melhor em geral": idioma (80,6%
+O relatório completo registra por que isso **não** se traduz em "melhor em geral": idioma (83,2%
 do conjunto é português e o modelo externo é de inglês — ele barra 68,8% do `br-agentic-pii`
 legítimo), sobreposição de treino (o `sklearn` treinou com o split de treino de uma das fontes
 avaliadas) e alvo diferente (uma categoria contra sete). Ver
