@@ -771,6 +771,32 @@ O **M1** é o ponto de alavancagem do projeto: ao final dele existe um fluxo E2E
 classificador heurístico, e todo o restante passa a ser refinamento incremental em vez de
 integração de risco. O treino do modelo (M4) **não bloqueia** os marcos anteriores.
 
+### Tags dos marcos
+
+Cada marco tem uma tag anotada apontando para o commit que o fecha. A tag marca o estado do
+repositório ao final do marco, não o começo dele:
+
+| tag | commit | marco fechado |
+|---|---|---|
+| `m0` | `031e6a0` | M0 — fundação: Compose, healthchecks, `.env.example` e mock do LLM |
+| `m1` | `031e6a0` | M1 — contrato e fluxo de ponta a ponta com classificador heurístico |
+| `m2` | `7201eb4` | M2 — gateway completo, com o fluxo coberto por testes |
+| `m3` | `1294f80` | M3 — NER contextual e contexto multi-mensagem |
+| `m4` | `7142960` | M4 — corpus externo, conjunto congelado e backend `sklearn` |
+| `m5` | `1e488a8` | M5 — escala medida, fila de admissão, calibração e escopo fechado |
+
+**`m0` e `m1` compartilham o mesmo commit, e é a leitura correta do histórico.** `031e6a0` é o
+primeiro commit em que existem o `.env.example` e o mock do LLM — as entregas do M0 — e é também
+onde entra o `scripts/smoke.ps1`, que só faz sentido depois dos dois, porque exercita o fluxo de
+ponta a ponta que o M1 entrega. Não há commit intermediário que separe os dois marcos: a fundação
+e o primeiro fluxo funcional chegaram juntos.
+
+A sequência para em `m5` porque não há M6. O que veio depois do M5 — intervalos de confiança,
+explicador de bloqueio *opt-in*, determinismo do treino, baseline externo e a auditoria da
+documentação — é refinamento do que já estava fechado, medido e publicado nos relatórios de
+[`harness/relatorios/`](harness/relatorios/), e não um marco novo com requisitos próprios. Se um
+dia esse conjunto virar marco, ele entra como M6 na tabela acima e ganha a tag correspondente.
+
 ### O que o M4 fechou e o que o M5 fechou depois
 
 O M4 partiu do corpus externo, não do modelo, para que a avaliação não medisse a regra contra ela
