@@ -242,8 +242,25 @@ Resultado medido: com uma instância do Motor de Análise o throughput fica **co
 ~110 req/s** de 1 a 32 clientes, com a latência crescendo linearmente — o *lock* do
 `AnalyzerEngine` serializa o mascaramento (pendência P11). Com `--workers 4` o
 throughput vai a **~310 req/s** e a p95 em 32 clientes cai de 344 ms para 155 ms.
-Desligando o NER o throughput sobe para 269–380 req/s, o que confirma a atribuição. A
-análise completa está em [`relatorios/m5-concorrencia.md`](relatorios/m5-concorrencia.md).
+
+A decomposição desse custo está em
+[`relatorios/m5-decomposicao.md`](relatorios/m5-decomposicao.md): a mesma carga medida em quatro
+configurações (direto ao `mock-llm`, só o filtro Go, sem NER e completo) mostra que **~1% da
+sobrecarga é o filtro em Go, ~29% é o classificador e ~70% é o NER**, proporção estável de 4 a 32
+clientes. Sem NER, uma única instância entrega ~305–321 req/s — o mesmo patamar que quatro
+instâncias entregam **com** NER ligado, o que é o argumento medido para escalar por réplicas em vez
+de enfraquecer o pipeline. O filtro em Go sozinho sustenta 3.455–4.673 req/s. A reprodução é
+`.\scripts\decomposicao.ps1 -Configuracao <nome>` para uma configuração e
+`.\scripts\decomposicao-familias.ps1` para as duas famílias de uma vez; ambos sobem e encerram os
+próprios serviços e recusam medir com as portas ocupadas.
+
+O mesmo relatório mede a **fração do tempo fim a fim** com um provedor simulado
+(`MOCK_LLM_DELAY_MS`): com 1000 ms de atraso, a proteção completa acrescenta **13,7 ms (1,4%)** com
+4 clientes e **1,9%** com 32; com 2000 ms, **0,8%**. A sobrecarga cai porque, com provedor lento,
+a análise de uma requisição acontece durante a espera de outra — a observação com o mock imediato
+é o **pior caso**, não a realidade. Uma requisição bloqueada custa 13–20 ms em vez de esperar o
+provedor: para o tráfego que a barreira recusa, ela remove 98–99% da latência. Análise completa da
+concorrência em [`relatorios/m5-concorrencia.md`](relatorios/m5-concorrencia.md).
 
 ### Fila de admissão (RN01)
 
