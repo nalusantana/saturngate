@@ -92,6 +92,9 @@ services:
       - "${MOCK_LLM_PORT:-9000}:9000"
     environment:
       PORT: "9000"
+      # atraso artificial por resposta: 0 isola o custo do middleware, 1000/2000
+      # aproximam a latência de um provedor real — ver .env.example
+      MOCK_LLM_DELAY_MS: "${MOCK_LLM_DELAY_MS:-0}"
     restart: unless-stopped
     networks:
       - saturngate_net
