@@ -45,7 +45,7 @@ Vocabulário oficial das modelagens — usar estes nomes na documentação e no 
 |---|---|---|---|---|
 | **SaturnGate** | — | — | O sistema (fronteira). Middleware híbrido de guardrails. | — |
 | **Gateway de Segurança** | `gateway` | Golang | API Gateway de alta concorrência. Recebe as requisições, aplica DLP rápido via Regex e expõe os endpoints para os desenvolvedores. | RF01, RF02, RF07–RF10, RNF02 |
-| **Motor de Análise** | `analyzer` | Python / FastAPI | Microsserviço focado em IA. Executa NLP/NER para mascaramento complexo de PII e roda o classificador semântico para barrar injeção de prompts. | RF03–RF06, RNF03 |
+| **Motor de Análise** | `analyzer` | Python / FastAPI | Microsserviço focado em IA. Executa o classificador semântico e, quando o veredito é SEGURO, o NER contextual no prompt e no contexto (D13). | RF03–RF06, RNF03 |
 | `mock-llm` | `mock-llm` | Mock | Simula a API do LLM para desenvolvimento local. | RN02 (apoio) |
 
 Comunicação entre os serviços em **REST (HTTP/JSON)**, com contrato desenhado para migração
@@ -138,7 +138,7 @@ deixar explícito quem responde o quê.
 | 1 | `POST` | Aplicação Cliente → Gateway |
 | 2 | `Aplicar Regex` (auto-mensagem) | Gateway |
 | 3 | `POST` | Gateway → Motor de Análise |
-| 4 | `Executar NER e Classificação Semântica` (auto-mensagem) | Motor de Análise |
+| 4 | `Classificar; NER se SEGURO (D13)` (auto-mensagem) | Motor de Análise |
 | 5 | `200 OK (Status: Seguro, prompt_higienizado)` | Motor de Análise → Gateway |
 | 6 | `POST (prompt_higienizado)` | Gateway → API do LLM |
 | 7 | `200 OK (Resposta gerada)` | API do LLM → Gateway |
@@ -153,7 +153,9 @@ deixar explícito quem responde o quê.
 | 3 | `403 Forbidden (Aviso de violação)` | Gateway → Aplicação Cliente |
 
 O Motor devolve **veredito**, não HTTP: o `403` nasce no Gateway, que é quem responde ao cliente
-(RF07). O LLM **não é acionado** no ramo inseguro.
+(RF07). O LLM **não é acionado** no ramo inseguro. No bloqueio o NER não roda (D13); o Motor
+devolve o veredito e os campos de mascaramento vazios, e o Gateway não valida o contexto nesse
+ramo.
 
 ### Consulta ao prompt higienizado — `[RF09 / UC05]`
 
