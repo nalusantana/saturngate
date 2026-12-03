@@ -30,6 +30,7 @@ LOG_EXTRA_KEYS: tuple[str, ...] = (
     "risk_score",
     "regex_findings_count",
     "ner_findings_count",
+    "masking_skipped",
     "context_texts_count",
     "analyzer_latency_ms",
     "model_version",
@@ -126,6 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             model_version=state.classifier.model_version,
             ner_enabled=bool(state.ner.enabled),
             ner_model_version=state.ner.model_version,
+            mask_on_block=settings.mask_on_block,
         )
 
     @application.exception_handler(RequestValidationError)

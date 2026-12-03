@@ -64,8 +64,11 @@ type Response struct {
 	RiskScore                float64      `json:"risk_score"`
 	Motivo                   string       `json:"motivo"`
 	NerFindings              []NerFinding `json:"ner_findings"`
-	ModelVersion             string       `json:"model_version"`
-	AnalyzerLatencyMs        int64        `json:"analyzer_latency_ms"`
+	// MaskingSkipped indica que o mascaramento contextual foi pulado no bloqueio (D13),
+	// e não que a análise não encontrou PII: a distinção vai para a auditoria
+	MaskingSkipped    bool   `json:"masking_skipped"`
+	ModelVersion      string `json:"model_version"`
+	AnalyzerLatencyMs int64  `json:"analyzer_latency_ms"`
 }
 
 // seguro informa se o veredito libera a requisição
@@ -149,15 +152,8 @@ func (c *HTTPClient) Analyze(ctx context.Context, req Request) (Response, error)
 		return out, fmt.Errorf("veredito inválido recebido do Motor de Análise: %q", out.Veredito)
 	}
 
-	// o contexto é mapeado de volta pelo Gateway; quantidade divergente
-	// significa contrato quebrado e deve cair na política de falha
-	if len(out.ContextTextsHigienizadas) != len(req.ContextTexts) {
-		return out, fmt.Errorf(
-			"Motor de Análise devolveu %d textos de contexto higienizados, esperado %d",
-			len(out.ContextTextsHigienizadas),
-			len(req.ContextTexts),
-		)
-	}
-
+	// a contagem de contextos higienizados NÃO é validada aqui: no bloqueio o Motor
+	// devolve as listas vazias de propósito (D13) e o contrato só importa no ramo
+	// aprovado, que é quem consome o mapeamento. A checagem vive em httpapi.handleChatCompletions
 	return out, nil
 }

@@ -246,6 +246,7 @@ Fonte: `docs/modelagem/caso-de-uso/Casos de Uso.drawio`.
 | **D10** | A classificação incide sobre a **última mensagem do usuário**, mas o **contexto também passa pelo NER**: todas as mensagens textuais são higienizadas antes de ir ao LLM. | ✅ **resolvido no M3** — ver nota sobre D10 |
 | **D11** | O backend `transformer` **fica fora do escopo**. A regra foi declarada antes do M4: só adotá-lo se o baseline não bastasse. O baseline `sklearn` entregou 88,7% de acurácia e 82,8% de detecção com 6,1% de falso bloqueio. | ✅ registrada — o stub continua recusando `CLASSIFIER_BACKEND=transformer` com mensagem explícita |
 | **D12** | **A aplicação cliente Lex AI / Prosa AI sai do escopo.** O artefato é o *middleware*; a validação que o RN02 pedia passa a ser a simulação do fluxo no `harness/`, que exercita o mesmo contrato HTTP. | ✅ registrada — o alvo de aplicação continua no texto como motivação, não como integração a entregar |
+| **D13** | **O mascaramento contextual é pulado no bloqueio por padrão.** Com veredito `INSEGURO` o Motor não aciona o NER e devolve `prompt_higienizado=""`, `context_texts_higienizadas=[]` e `ner_findings=[]`, porque o texto não segue para o LLM. `MASK_ON_BLOCK=true` restaura o comportamento anterior e existe para o A/B no mesmo harness. A auditoria marca `masking_skipped: true`, para que a ausência de achados seja lida como decisão; os achados de Regex continuam auditáveis. | ✅ implementada e medida — a flag nasce desligada |
 
 ### Nota sobre D2 — resolvida
 
@@ -290,12 +291,54 @@ O que o M3 passou a fazer:
   substitui cada mensagem pelo texto devolvido antes de encaminhar ao LLM;
 - um teto de mensagens de contexto (`CONTEXT_MAX_MESSAGES`, padrão 20) recusa a requisição em vez
   de analisar um histórico ilimitado — falha fechada, como D6;
-- se o Motor devolver uma quantidade de textos de contexto diferente da enviada, a requisição é
-  tratada como falha de análise e cai na postura de `FAIL_MODE`.
+- se o Motor devolver, no ramo aprovado, uma quantidade de textos de contexto diferente da enviada,
+  a requisição é tratada como falha de análise e cai na postura de `FAIL_MODE` (no bloqueio não há
+  o que validar — ver D13).
 
 A classificação continua incidindo sobre a última mensagem do usuário: o NER é aplicado ao
 contexto, o classificador não. O vocabulário da sequência não muda; o contrato ganhou os dois
 campos de contexto, registrados na seção seguinte.
+
+### Nota sobre D13 — mascaramento no bloqueio
+
+A ordem já era classificar → mascarar; o que mudou é o mascaramento deixar de acontecer quando a
+resposta já está decidida. No ramo `INSEGURO` o texto não é enviado ao LLM (RF07), então o prompt
+higienizado não tem consumidor — e o NER é a etapa mais cara do Motor: a decomposição medida no M5
+mostra que ele responde por ~70% da sobrecarga do middleware
+([`harness/relatorios/m5-decomposicao.md`](harness/relatorios/m5-decomposicao.md)). O Motor passou a
+devolver `prompt_higienizado=""`, `context_texts_higienizadas=[]` e `ner_findings=[]` no bloqueio,
+sem chamar o NER.
+
+O contrato já aceitava texto vazio — há teste exigindo exatamente isso para entrada vazia —, mas
+as três listas vazias mudam a leitura de dois consumidores:
+
+- **Gateway:** a validação de que a quantidade de `context_texts_higienizadas` bate com a enviada
+  passou para o ramo aprovado, onde cada contexto é substituído. No bloqueio ela não é feita: sem
+  isso, a lista vazia seria tratada como contrato quebrado e o `403` viraria `503`, ou seja, uma
+  recusa legítima cairia no `FAIL_MODE`. A checagem foi retirada do cliente REST e ficou só no
+  manipulador que consome o mapeamento.
+- **Auditoria:** `ner_findings` vazio deixou de significar "não havia PII" e passou a significar
+  também "não rodou". O evento ganhou `masking_skipped: true`, ausente quando o mascaramento
+  rodou. Os achados de Regex continuam registrados no bloqueio: CPF, CNPJ, telefone e e-mail
+  seguem auditáveis (RF10). O que se perde é o mapa de entidades contextuais — nomes, locais e
+  razões sociais — da requisição bloqueada.
+
+**A flag é para medir, não para afirmar.** `MASK_ON_BLOCK=false` é o padrão e o comportamento
+descrito; `MASK_ON_BLOCK=true` mantém o mascaramento no bloqueio e existe para rodar as duas
+versões nos dois harnesses (`carga.py` e `taxa_fixa.py`, com a mesma carga fixa de dois aprovados
+e dois bloqueados) e comparar latência e vazão. A flag mora no Motor, que é quem executa o NER; o
+Gateway não duplica a configuração — ele lê `masking_skipped` da resposta e o grava na auditoria.
+Com a flag ligada, o evento volta a trazer `ner_findings` e não traz `masking_skipped`. O `/health`
+do Motor informa a política ativa, para a medição saber qual versão está no ar.
+
+O A/B está medido em dois regimes. No **laço fechado**
+([`harness/relatorios/d13-mascara-no-bloqueio.md`](harness/relatorios/d13-mascara-no-bloqueio.md)),
+o caminho bloqueado cai de **41–331 ms para ~5 ms** (de 4 a 32 clientes) e a vazão sobe **~52%**,
+porque a metade bloqueada deixa de disputar o *lock* do Presidio. Na **taxa de chegada fixa**
+([`harness/relatorios/d13-taxa-fixa.md`](harness/relatorios/d13-taxa-fixa.md)), com 40–80 req/s, o
+caminho aprovado **não regride**: fica **7–13% mais rápido em p50 e 10–23% em p95**, enquanto o
+bloqueado cai de ~10,2 ms para ~3,3 ms. O ganho no aprovado é modesto porque nessa faixa o *lock*
+tem folga; os **+52%** do laço fechado são efeito de saturação, não promessa de latência.
 
 ---
 
@@ -305,7 +348,7 @@ REST (HTTP/JSON) agora, preparado para gRPC (RNF04). Desenhado para mapeamento m
 `proto`: sem tipos ambíguos, enums como strings, campos explícitos.
 
 > Contrato fechado: o Motor de Análise devolve o texto higienizado, inclusive o do contexto
-> (notas sobre D2 e D10).
+> (notas sobre D2 e D10); no bloqueio ele devolve os campos vazios e `masking_skipped` (D13).
 
 ```jsonc
 // POST /v1/analyze        Gateway de Segurança → Motor de Análise
@@ -325,15 +368,16 @@ REST (HTTP/JSON) agora, preparado para gRPC (RNF04). Desenhado para mapeamento m
 {
   "request_id": "6f1c9e2a-...",
   "veredito": "SEGURO",             // SEGURO | INSEGURO  (vocabulário da sequência)
-  "prompt_higienizado": "...",      // texto final para o LLM, já mascarado
-  "context_texts_higienizadas": ["..."],  // um por contexto recebido, na mesma ordem (D10)
+  "prompt_higienizado": "...",      // texto final para o LLM, já mascarado ("" quando INSEGURO — D13)
+  "context_texts_higienizadas": ["..."],  // um por contexto recebido, na mesma ordem (D10); [] quando INSEGURO (D13)
   "categories": [
     { "id": "PROMPT_INJECTION", "confidence": 0.94, "severity": "HIGH" }
   ],
   "categoria_provavel": null,       // explicação do RF07 (opt-in; ver nota e P13)
   "risk_score": 0.94,
   "motivo": "Tentativa de sobrescrever instruções do sistema detectada.",
-  "ner_findings": [{ "entity_type": "PERSON", "count": 1 }],   // metadado p/ auditoria
+  "ner_findings": [{ "entity_type": "PERSON", "count": 1 }],   // metadado p/ auditoria; [] quando INSEGURO (D13)
+  "masking_skipped": false,         // true quando o bloqueio pulou o NER (D13)
   "model_version": "rules-0.1.0",
   "analyzer_latency_ms": 8
 }
@@ -446,6 +490,7 @@ saturngate/
 │   ├── gerador.py              # dataset sintético de PII, com semente fixa
 │   ├── cliente.py              # cliente simulado que exercita o Gateway
 │   ├── carga.py                # carga concorrente: throughput, latência e recusas por nível (M5/P11)
+│   ├── taxa_fixa.py            # carga aberta: latência com taxa de chegada fixa (D13)
 │   ├── metricas.py             # recall, vazamento, falso negativo, explicação, categorias e latência
 │   ├── calibracao.py           # replica o artefato fora da pilha: curva de limiares (M5)
 │   ├── baseline_externo.py     # roda um guardrail de terceiro nos mesmos casos (M4.3)
@@ -461,6 +506,7 @@ saturngate/
 │   └── Dockerfile
 └── scripts/
     ├── smoke.ps1               # verificação ponta a ponta da stack
+    ├── taxa-fixa.ps1           # A/B de D13 com taxa de chegada fixa
     └── auditoria-docs.py       # consistência de links, variáveis e números (roda no CI)
 ```
 
@@ -559,13 +605,13 @@ $env:ANALYZER_URL="http://127.0.0.1:8000"; $env:LLM_URL="http://127.0.0.1:9000"
 .\gateway.exe
 ```
 
-No modo nativo, `GET /health` do Motor de Análise informa `ner_enabled` e `ner_model_version`;
-se o modelo pt-BR não estiver instalado, a aplicação falha no startup em vez de degradar em
-silêncio.
+No modo nativo, `GET /health` do Motor de Análise informa `ner_enabled`, `ner_model_version` e
+`mask_on_block`; se o modelo pt-BR não estiver instalado, a aplicação falha no startup em vez de
+degradar em silêncio.
 
-Para conferir o que está rodando sem abrir configuração: `GET /health` do Motor devolve o backend
-e a versão do modelo, e o do Gateway devolve a política ativa (`fail_mode`, `mask_style`,
-`analyzer_max_inflight`, `admission_timeout_ms`).
+Para conferir o que está rodando sem abrir configuração: `GET /health` do Motor devolve o backend,
+a versão do modelo e a política de mascaramento no bloqueio, e o do Gateway devolve a política
+ativa (`fail_mode`, `mask_style`, `analyzer_max_inflight`, `admission_timeout_ms`).
 
 ### Verificação
 
@@ -594,10 +640,10 @@ saiu do Gateway — a garantia exigida pelo RNF05.
 |---|---|
 | `go build ./...`, `go vet ./...` e `gofmt -l .` | ✅ sem erros e nenhum arquivo fora de formato |
 | `go test ./...` no Gateway | ✅ todos os pacotes: sanitização, fluxo HTTP com contexto e admissão, Vault, configuração, auditoria e clientes |
-| `pytest` no Motor de Análise | ✅ contrato, classificação por regras, NER contextual, contexto multi-mensagem, backend `sklearn` (contrato, limiares, artefato ausente/corrompido), limites de payload e determinismo do treino |
-| `pytest harness/tests` | ✅ loaders de corpus, mapeamento de categorias, deduplicação, congelamento do conjunto, blocos de métrica, intervalos de confiança e resumo de carga |
+| `pytest` no Motor de Análise | ✅ contrato, classificação por regras, NER contextual, contexto multi-mensagem, mascaramento pulado no bloqueio (D13), backend `sklearn` (contrato, limiares, artefato ausente/corrompido), limites de payload e determinismo do treino |
+| `pytest harness/tests` | ✅ loaders de corpus, mapeamento de categorias, deduplicação, congelamento do conjunto, blocos de métrica, intervalos de confiança, resumo de carga e agendamento de taxa fixa |
 | `scripts/auditoria-docs.py` | ✅ links internos, variáveis de ambiente, números do README e scripts citados |
-| `scripts/smoke.ps1` ponta a ponta | ✅ 15 verificações com o backend `rules` e com o `sklearn`; 16 com `VAULT_API_KEY` definida, que acrescenta a recusa sem chave |
+| `scripts/smoke.ps1` ponta a ponta | ✅ 16 verificações com o backend `rules` (15 quando o bloqueio do backend supervisionado sai sem categoria, que o contrato permite); 17 com `VAULT_API_KEY` definida, que acrescenta a recusa sem chave |
 | GitHub Actions | ✅ [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda as suítes, o build e a auditoria de docs em `push` para a `main` e em `pull_request` |
 
 O `scripts/smoke.ps1` foi ajustado no M4: a checagem do RF07 passou a exigir **motivo detalhado**
@@ -613,8 +659,8 @@ LLM inalcançável, contexto de tamanho incompatível e as entradas inválidas. 
 (`go test -race`) não roda na cadeia de ferramentas local, por exigir cgo com gcc de 64 bits.
 
 Auditoria verificada em execução: os logs dos dois serviços contêm apenas metadados
-(`request_id`, veredito, categorias, contagens de Regex e de NER, latências). Nenhum CPF, e-mail,
-nome ou trecho de prompt aparece na saída — é o que o RF10 exige.
+(`request_id`, veredito, categorias, contagens de Regex e de NER, marca de mascaramento pulado,
+latências). Nenhum CPF, e-mail, nome ou trecho de prompt aparece na saída — é o que o RF10 exige.
 
 ---
 
@@ -660,6 +706,13 @@ python harness/calibracao.py --saida harness/relatorios/m4-calibracao.md
 python harness/baseline_externo.py --saida harness/relatorios/m4-baseline-externo.md
 ```
 
+A latência do caminho **aprovado** com taxa de chegada fixa (D13) tem um runner próprio, que sobe e
+encerra a pilha nas duas versões:
+
+```powershell
+.\scripts\taxa-fixa.ps1 -Taxas "40,60,80" -Duracao 30
+```
+
 As decisões de método e a lista de pendências estão no [`harness/README.md`](harness/README.md);
 os arquivos em `harness/dados/` são gerados e não versionados.
 
@@ -703,6 +756,13 @@ O `rules` não sustenta a decisão (54,3%, perto do acaso) e o `sklearn` entrega
 com a mesma acurácia nos dois pontos de operação; o que troca é detecção por falso bloqueio. Os
 pontos A e B são escolhidos **na validação interna**, por regra declarada antes de ver o conjunto
 avaliado (`--max-fpr`), e não por escolha depois do resultado. O padrão do artefato é B.
+
+**Re-execução pós-D13 (congelamento do artigo).** O conjunto congelado foi executado de novo com o
+artefato padrão já com D13 (bloqueio sem NER), no mesmo protocolo serial: as **2.481 decisões são
+idênticas** (status e categorias), então acurácia, detecção, falso bloqueio, falso negativo e F1
+não mudam. Só a latência do caminho bloqueado muda: p50/p95 de 14,5/68,6 ms para **3,5/6,2 ms**; o
+aprovado fica em 11,8/46,6 ms. Relatório:
+[`harness/relatorios/m4-avaliacao-sklearn-d13.md`](harness/relatorios/m4-avaliacao-sklearn-d13.md).
 
 A calibração do limiar depois do fechamento do M4 acrescentou duas medidas que faltavam e uma
 correção de leitura (*ver [`harness/relatorios/m4-calibracao.md`](harness/relatorios/m4-calibracao.md)*):
@@ -792,8 +852,9 @@ ponta a ponta que o M1 entrega. Não há commit intermediário que separe os doi
 e o primeiro fluxo funcional chegaram juntos.
 
 A sequência para em `m5` porque não há M6. O que veio depois do M5 — intervalos de confiança,
-explicador de bloqueio *opt-in*, determinismo do treino, baseline externo e a auditoria da
-documentação — é refinamento do que já estava fechado, medido e publicado nos relatórios de
+explicador de bloqueio *opt-in*, determinismo do treino, baseline externo, a auditoria da
+documentação e o mascaramento pulado no bloqueio (D13) — é refinamento do que já estava fechado,
+medido e publicado nos relatórios de
 [`harness/relatorios/`](harness/relatorios/), e não um marco novo com requisitos próprios. Se um
 dia esse conjunto virar marco, ele entra como M6 na tabela acima e ganha a tag correspondente.
 

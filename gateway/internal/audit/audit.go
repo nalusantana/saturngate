@@ -46,17 +46,20 @@ const (
 // event é um registro de auditoria
 // todos os campos são metadados
 type Event struct {
-	RequestID    string
-	Decision     Decision
-	Source       string
-	Reason       string
-	Veredito     string
-	Categories   []string
-	RiskScore    float64
-	Findings     map[string]int
-	NerFindings  map[string]int
-	ModelVersion string
-	LatencyMs    int64
+	RequestID   string
+	Decision    Decision
+	Source      string
+	Reason      string
+	Veredito    string
+	Categories  []string
+	RiskScore   float64
+	Findings    map[string]int
+	NerFindings map[string]int
+	// MaskingSkipped marca que o mascaramento contextual foi pulado por decisão
+	// (bloqueio com MASK_ON_BLOCK=false), não que a análise não encontrou PII
+	MaskingSkipped bool
+	ModelVersion   string
+	LatencyMs      int64
 }
 
 // emite eventos de segurança em JSON no stdout, formato adequado a ambientes conteinerizados
@@ -107,6 +110,10 @@ func (a *Logger) Log(e Event) {
 	}
 	if len(e.NerFindings) > 0 {
 		attrs = append(attrs, slog.Any("ner_findings", e.NerFindings))
+	}
+	// só a decisão de pular entra no log; falso é o caso normal e não acrescenta campo
+	if e.MaskingSkipped {
+		attrs = append(attrs, slog.Bool("masking_skipped", true))
 	}
 	if e.ModelVersion != "" {
 		attrs = append(attrs, slog.String("model_version", e.ModelVersion))

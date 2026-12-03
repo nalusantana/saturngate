@@ -349,6 +349,11 @@ def test_mask_style_invalido_falha_na_configuracao() -> None:
         Settings(mask_style="partial")
 
 
+def test_mask_on_block_desligado_por_padrao() -> None:
+    """D13: nasce desligada, ou seja, o bloqueio pula o mascaramento"""
+    assert Settings().mask_on_block is False
+
+
 def test_allow_list_combina_base_generica_e_perfil_do_alvo() -> None:
     """a lista padrão tem uma base de domínio geral e um perfil opcional do alvo"""
     assert "CPF" in BASE_NER_ALLOW_LIST

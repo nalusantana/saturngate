@@ -210,27 +210,44 @@ func TestAnalyzeEnviaEDevolveContexto(t *testing.T) {
 	}
 }
 
-func TestAnalyzeRejeitaContextoIncompativel(t *testing.T) {
+// a contagem de contextos é validada no ramo aprovado do Gateway (httpapi), não
+// aqui: no bloqueio o Motor devolve as listas vazias de propósito (D13) e o
+// cliente não pode transformar um 403 legítimo em falha de análise
+func TestAnalyzeAceitaContextoVazioNoBloqueio(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{
-			"veredito": "SEGURO",
+			"request_id": "id-1",
+			"veredito": "INSEGURO",
+			"prompt_higienizado": "",
 			"context_texts_higienizadas": [],
+			"categories": [],
+			"risk_score": 0.9,
+			"motivo": "conteúdo barrado",
+			"ner_findings": [],
+			"masking_skipped": true,
+			"model_version": "rules-0.1.0",
 			"analyzer_latency_ms": 1
 		}`)
 	}))
 	defer srv.Close()
 
 	cliente := NewHTTPClient(srv.URL, 2*time.Second)
-	_, err := cliente.Analyze(context.Background(), Request{
+	resp, err := cliente.Analyze(context.Background(), Request{
 		RequestID:    "id-1",
 		Text:         "target",
 		ContextTexts: []string{"contexto"},
 	})
-	if err == nil {
-		t.Fatal("quantidade de contextos incompatível deveria ser recusada")
+	if err != nil {
+		t.Fatalf("bloqueio não deveria virar erro de contrato: %v", err)
 	}
-	if !strings.Contains(err.Error(), "contexto") {
-		t.Errorf("erro = %q, esperado mencionar contexto", err.Error())
+	if resp.Seguro() {
+		t.Errorf("veredito = %q, esperado %q", resp.Veredito, VereditoInseguro)
+	}
+	if !resp.MaskingSkipped {
+		t.Error("masking_skipped não foi desserializado da resposta do Motor")
+	}
+	if resp.PromptHigienizado != "" || len(resp.NerFindings) != 0 {
+		t.Errorf("resposta de bloqueio deveria vir sem mascaramento: %q, %v", resp.PromptHigienizado, resp.NerFindings)
 	}
 }

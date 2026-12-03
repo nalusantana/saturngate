@@ -289,6 +289,36 @@ python harness/carga.py --niveis 4,16,32 --requisicoes 100 `
     --saida harness/dados/carga-com-admissao.md
 ```
 
+### Mascaramento no bloqueio (D13)
+
+A decisão D13 pula o NER quando o veredito é `INSEGURO`, porque o texto não segue para o LLM. A
+flag `MASK_ON_BLOCK` do Motor (padrão `false`) restaura o comportamento anterior e serve para o
+A/B no mesmo harness. São duas perguntas e duas cargas: o **laço fechado** (`carga.py`, via
+`decomposicao.ps1`) mede capacidade e o custo do bloqueio sob concorrência; a **taxa fixa**
+(`taxa_fixa.py`, via `taxa-fixa.ps1`) mede a latência com a mesma taxa de chegada, que é a pergunta
+"o tráfego que já existe ficou mais rápido?".
+
+```powershell
+# laço fechado: mesma carga com e sem mascaramento no bloqueio
+$env:MASK_ON_BLOCK="false"
+.\scripts\decomposicao.ps1 -Configuracao completo -Niveis "4,16,32" -Requisicoes 100 `
+    -Saida harness/relatorios/m5-carga-mascara-bloqueio-off.md
+
+$env:MASK_ON_BLOCK="true"
+.\scripts\decomposicao.ps1 -Configuracao completo -Niveis "4,16,32" -Requisicoes 100 `
+    -Saida harness/relatorios/m5-carga-mascara-bloqueio-on.md
+
+# taxa fixa (aberta): sobe e encerra os próprios serviços nas duas versões
+.\scripts\taxa-fixa.ps1 -Taxas "40,60,80" -Duracao 30
+```
+
+Resultados: no **laço fechado** ([`relatorios/d13-mascara-no-bloqueio.md`](relatorios/d13-mascara-no-bloqueio.md)),
+o caminho bloqueado cai de 41–331 ms para ~5 ms e a vazão sobe ~52% — efeito de saturação. Na
+**taxa fixa** ([`relatorios/d13-taxa-fixa.md`](relatorios/d13-taxa-fixa.md)), com 40–80 req/s, o
+caminho aprovado não regride: fica 7–13% mais rápido em p50 e 10–23% em p95, e o bloqueado cai de
+~10,2 ms para ~3,3 ms. O custo declarado é o mesmo nos dois: a auditoria perde os achados
+contextuais do bloqueio e ganha `masking_skipped=true`.
+
 ## Medições
 
 | Métrica | Requisito |
@@ -300,6 +330,8 @@ python harness/carga.py --niveis 4,16,32 --requisicoes 100 `
 | cobertura de explicação: bloqueio com e sem categoria de violação | RF07 |
 | precisão, recall e F1 por categoria (onde há suporte anotado) | RF05, RF06 |
 | latência p50/p95/p99 do caminho bloqueado (só sobrecarga) e do aprovado | RN01 |
+| latência do caminho aprovado com taxa de chegada fixa (A/B de D13) | RN01 |
+| custo de mascarar no bloqueio (A/B com `MASK_ON_BLOCK`) | RN01, RF10 |
 | throughput e latência por nível de concorrência | RN01, P11 |
 | recusas por admissão (429) e latência das recusas | RN01 |
 

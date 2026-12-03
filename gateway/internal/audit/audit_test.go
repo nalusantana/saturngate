@@ -115,6 +115,32 @@ func TestEventoCarregaApenasMetadados(t *testing.T) {
 	}
 }
 
+func TestMascaraPuladaEntraComoDecisao(t *testing.T) {
+	eventos := capturar(t, "debug", func(l *Logger) {
+		l.Log(Event{RequestID: "id-1", Decision: DecisionBlocked, MaskingSkipped: true})
+	})
+
+	if len(eventos) != 1 {
+		t.Fatalf("eventos emitidos = %d, esperado 1", len(eventos))
+	}
+	if eventos[0]["masking_skipped"] != true {
+		t.Errorf("masking_skipped = %v, esperado true", eventos[0]["masking_skipped"])
+	}
+}
+
+func TestMascaraNaoPuladaNaoAcrescentaCampo(t *testing.T) {
+	eventos := capturar(t, "debug", func(l *Logger) {
+		l.Log(Event{RequestID: "id-1", Decision: DecisionBlocked})
+	})
+
+	if len(eventos) != 1 {
+		t.Fatalf("eventos emitidos = %d, esperado 1", len(eventos))
+	}
+	if _, existe := eventos[0]["masking_skipped"]; existe {
+		t.Errorf("masking_skipped não deveria existir quando o mascaramento rodou: %v", eventos[0])
+	}
+}
+
 func TestCamposVaziosNaoSaoSerializados(t *testing.T) {
 	eventos := capturar(t, "debug", func(l *Logger) {
 		l.Log(Event{RequestID: "id-1", Decision: DecisionAllowed})

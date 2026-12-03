@@ -75,6 +75,8 @@ services:
       NER_ENTITIES: "${NER_ENTITIES:-PERSON,LOCATION,ORGANIZATION}"
       NER_SCORE_THRESHOLD: "${NER_SCORE_THRESHOLD:-0.35}"
       NER_ALLOW_LIST: "${NER_ALLOW_LIST:-}"
+      # mascaramento no bloqueio (D13): false pula o NER no veredito INSEGURO
+      MASK_ON_BLOCK: "${MASK_ON_BLOCK:-false}"
       MASK_STYLE: "${MASK_STYLE:-generic}"
       RISK_THRESHOLD: "${RISK_THRESHOLD:-0.5}"
       LOG_LEVEL: "${LOG_LEVEL:-info}"

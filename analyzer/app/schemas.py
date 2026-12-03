@@ -8,7 +8,11 @@ invariantes do contrato:
   * ``veredito`` e "SEGURO" ou "INSEGURO";
   * ``severity`` esta em NONE, LOW, MEDIUM ou HIGH;
   * ``ner_findings`` carrega apenas tipo da entidade e contagem, nunca o valor;
-  * ``risk_score`` e um float entre 0.0 e 1.0.
+  * ``risk_score`` e um float entre 0.0 e 1.0;
+  * no veredito INSEGURO o texto nao segue para o LLM: ``prompt_higienizado``,
+    ``context_texts_higienizadas`` e ``ner_findings`` vem vazios e
+    ``masking_skipped`` e true, a menos que ``MASK_ON_BLOCK`` mantenha o
+    mascaramento (ver D13 no README).
 """
 
 from __future__ import annotations
@@ -131,6 +135,9 @@ class AnalyzeResponse(_ContractModel):
     risk_score: float = Field(ge=0.0, le=1.0)
     motivo: str
     ner_findings: list[NerFinding]
+    # true quando o mascaramento contextual foi pulado por decisao (veredito
+    # INSEGURO com MASK_ON_BLOCK=false): distingue "nao rodou" de "nao havia PII"
+    masking_skipped: bool = False
     model_version: str
     analyzer_latency_ms: int = Field(ge=0)
 
@@ -143,3 +150,4 @@ class HealthResponse(_ContractModel):
     model_version: str
     ner_enabled: bool
     ner_model_version: str
+    mask_on_block: bool

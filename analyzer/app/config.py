@@ -113,6 +113,10 @@ class Settings(BaseSettings):
     # explicação do RF07 por categoria provável: mediu-se que ela erra nos casos
     # anotados (0 de 5), então fica desligada por padrão — ver harness/relatorios/m4-comparacao.md
     explainer_enabled: bool = False
+    # mascaramento contextual quando o veredito e INSEGURO: por padrao o NER nao
+    # roda, porque o texto nao segue para o LLM. a flag existe para o A/B medir
+    # as duas versoes no mesmo harness -- ver decisao D13 no README
+    mask_on_block: bool = False
     ner_enabled: bool = False
     ner_model: str = "pt_core_news_md"
     ner_language: str = "pt"

@@ -214,7 +214,10 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := s.analyze(r.Context(), requestID, prompt, findings, contextTexts)
 	liberarVaga()
-	if err == nil && len(resp.ContextTextsHigienizadas) != len(contextTexts) {
+	// a contagem só é consumida no ramo aprovado, onde cada contexto é substituído
+	// pelo texto higienizado. No bloqueio o Motor devolve as listas vazias de
+	// propósito (D13) e o LLM não é acionado, então não há o que validar.
+	if err == nil && resp.Seguro() && len(resp.ContextTextsHigienizadas) != len(contextTexts) {
 		err = fmt.Errorf(
 			"Motor de Análise devolveu %d textos de contexto higienizados, esperado %d",
 			len(resp.ContextTextsHigienizadas),
@@ -263,17 +266,18 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// bloqueio com o motivo detalhado devolvido pelo classificador
 	if !resp.Seguro() {
 		s.audit.Log(audit.Event{
-			RequestID:    requestID,
-			Decision:     audit.DecisionBlocked,
-			Source:       audit.SourceClassifier,
-			Reason:       resp.Motivo,
-			Veredito:     resp.Veredito,
-			Categories:   resp.CategoryIDs(),
-			RiskScore:    resp.RiskScore,
-			Findings:     findings,
-			NerFindings:  toNerFindings(resp.NerFindings),
-			ModelVersion: resp.ModelVersion,
-			LatencyMs:    time.Since(start).Milliseconds(),
+			RequestID:      requestID,
+			Decision:       audit.DecisionBlocked,
+			Source:         audit.SourceClassifier,
+			Reason:         resp.Motivo,
+			Veredito:       resp.Veredito,
+			Categories:     resp.CategoryIDs(),
+			RiskScore:      resp.RiskScore,
+			Findings:       findings,
+			NerFindings:    toNerFindings(resp.NerFindings),
+			MaskingSkipped: resp.MaskingSkipped,
+			ModelVersion:   resp.ModelVersion,
+			LatencyMs:      time.Since(start).Milliseconds(),
 		})
 
 		corpo := map[string]any{
