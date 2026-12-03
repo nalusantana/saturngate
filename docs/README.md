@@ -41,10 +41,9 @@ inseguro]`; `UC05` tem a nota de autenticação (`X-API-Key`/401). A nota de esc
 
 **Conteúdo:** 4 participantes (Aplicação Cliente (harness), SaturnGate Gateway, SaturnGate Motor
 de Análise, API do LLM) e um fragmento `alt` com os ramos `[Veredito == Seguro]` e
-`[Veredito == Inseguro]`, com as mensagens numeradas. A autochamada do Motor é
-`Classificar; se SEGURO, executar NER (D13)`: no bloqueio o NER não roda. O segundo diagrama,
-*Consulta ao Prompt Higienizado*, modela o UC05: `GET /v1/sanitized/{request_id}` com `X-API-Key`,
-`200 OK`, `401` e a nota de `404` para `request_id` desconhecido/expirado.
+`[Veredito == Inseguro]`, com as mensagens numeradas. O segundo diagrama, *Consulta ao Prompt
+Higienizado*, modela o UC05: `GET /v1/sanitized/{request_id}` com `X-API-Key`, `200 OK`, `401` e a
+nota de `404` para `request_id` desconhecido/expirado.
 
 ### 3. Modelo C4
 
@@ -59,9 +58,8 @@ de Análise, API do LLM) e um fragmento `alt` com os ramos `[Veredito == Seguro]
 (Software Systems), com as relações de ida e volta.
 **Conteúdo nível 2:** fronteira **SaturnGate** com 3 contêineres — *Gateway de Segurança*
 [Golang], *Motor de Análise* [Python/FastAPI] e *Vault de prompts higienizados* [memória, TTL] —,
-os externos *Cliente (simulado pelo harness)* e *API do LLM*, e o ator **Desenvolvedor**. O Motor
-classifica e só executa o NER quando o veredito é seguro (D13). As relações incluem
-`Gateway ↔ Cliente` (200/403), `Gateway ↔ Vault`, `Gateway ↔ Motor` e
+os externos *Cliente (simulado pelo harness)* e *API do LLM*, e o ator **Desenvolvedor**. As
+relações incluem `Gateway ↔ Cliente` (200/403), `Gateway ↔ Vault`, `Gateway ↔ Motor` e
 `Desenvolvedor → Gateway` (`GET /v1/sanitized/{request_id}` + `X-API-Key`).
 
 ## Convenção de nomes

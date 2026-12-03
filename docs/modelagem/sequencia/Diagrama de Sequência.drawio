@@ -39,7 +39,7 @@
         <mxCell id="Maw5LJqrHaHI3L_tQmRf-40" parent="Maw5LJqrHaHI3L_tQmRf-4" style="html=1;points=[[0,0,0,0,5],[0,1,0,0,-5],[1,0,0,0,5],[1,1,0,0,-5]];perimeter=orthogonalPerimeter;outlineConnect=0;targetShapes=umlLifeline;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};" value="" vertex="1">
           <mxGeometry height="60" width="10" x="67.5" y="220" as="geometry" />
         </mxCell>
-        <mxCell id="Maw5LJqrHaHI3L_tQmRf-41" edge="1" parent="Maw5LJqrHaHI3L_tQmRf-4" source="Maw5LJqrHaHI3L_tQmRf-32" style="html=1;align=left;spacingLeft=2;endArrow=block;rounded=0;edgeStyle=orthogonalEdgeStyle;curved=0;rounded=0;exitX=0.975;exitY=0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.04;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" target="Maw5LJqrHaHI3L_tQmRf-40" value="&lt;span style=&quot;font-size: 12px; text-align: center; white-space: normal;&quot;&gt;4 Classificar; NER se SEGURO&lt;/span&gt;">
+        <mxCell id="Maw5LJqrHaHI3L_tQmRf-41" edge="1" parent="Maw5LJqrHaHI3L_tQmRf-4" source="Maw5LJqrHaHI3L_tQmRf-32" style="html=1;align=left;spacingLeft=2;endArrow=block;rounded=0;edgeStyle=orthogonalEdgeStyle;curved=0;rounded=0;exitX=0.975;exitY=0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.04;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" target="Maw5LJqrHaHI3L_tQmRf-40" value="&lt;span style=&quot;font-size: 12px; text-align: center; white-space: normal;&quot;&gt;Executar NER e Classificação Semântica&lt;/span&gt;">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="140" y="210" />
