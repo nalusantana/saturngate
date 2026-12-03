@@ -12,7 +12,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="7YdsjWyb_mnEUN1Z27vk-1" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" value="Aplicação Cliente&lt;div&gt;(harness)&lt;/div&gt;" vertex="1">
+        <mxCell id="7YdsjWyb_mnEUN1Z27vk-1" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" value="Aplicação Cliente /&amp;nbsp;&lt;div&gt;Lex AI&lt;/div&gt;" vertex="1">
           <mxGeometry height="105" width="50" x="39" y="250" as="geometry" />
         </mxCell>
         <mxCell id="7YdsjWyb_mnEUN1Z27vk-5" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="UC01 - Processar Requisição de IA" vertex="1">
@@ -82,31 +82,25 @@
             <mxPoint x="559" y="230" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="7YdsjWyb_mnEUN1Z27vk-26" edge="1" parent="1" source="7YdsjWyb_mnEUN1Z27vk-10" style="html=1;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endFill=0;dashed=1;rounded=0;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="7YdsjWyb_mnEUN1Z27vk-5" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;&lt;br&gt;[veredito == seguro]">
-          <mxGeometry relative="1" width="160" x="0" y="-25" as="geometry">
+        <mxCell id="7YdsjWyb_mnEUN1Z27vk-26" edge="1" parent="1" source="7YdsjWyb_mnEUN1Z27vk-8" style="html=1;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endFill=0;dashed=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=1;exitY=0;exitDx=0;exitDy=0;" target="7YdsjWyb_mnEUN1Z27vk-10" value="&amp;lt;&amp;lt;include&amp;gt;&amp;gt;">
+          <mxGeometry relative="1" width="160" x="-0.0908" y="-19" as="geometry">
             <mxPoint as="offset" />
-            <mxPoint x="489" y="175" as="sourcePoint" />
-            <mxPoint x="354" y="175" as="targetPoint" />
+            <mxPoint x="519" y="300" as="sourcePoint" />
+            <mxPoint x="829" y="624" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="7YdsjWyb_mnEUN1Z27vk-28" edge="1" parent="1" source="7YdsjWyb_mnEUN1Z27vk-12" style="html=1;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endFill=0;dashed=1;rounded=0;exitX=0;exitY=0.5;entryX=0.25;entryY=1;" target="7YdsjWyb_mnEUN1Z27vk-5" value="">
-          <mxGeometry relative="1" width="160" as="geometry">
-            <Array as="points">
-              <mxPoint x="185" y="455" />
-              <mxPoint x="185" y="220" />
-              <mxPoint x="237" y="220" />
-            </Array>
+        <mxCell id="7YdsjWyb_mnEUN1Z27vk-28" edge="1" parent="1" source="7YdsjWyb_mnEUN1Z27vk-12" style="html=1;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endFill=0;dashed=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=1;entryDx=0;entryDy=0;" target="7YdsjWyb_mnEUN1Z27vk-8" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;">
+          <mxGeometry relative="1" width="160" x="0.1082" y="-21" as="geometry">
             <mxPoint as="offset" />
+            <mxPoint x="339" y="450" as="sourcePoint" />
+            <mxPoint x="499" y="450" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="7YdsjWyb_mnEUN1Z27vk-30" edge="1" parent="1" source="7YdsjWyb_mnEUN1Z27vk-13" style="html=1;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endFill=0;dashed=1;rounded=0;exitX=1;exitY=0.5;entryX=0.9;entryY=1;" target="7YdsjWyb_mnEUN1Z27vk-5" value="">
-          <mxGeometry relative="1" width="160" as="geometry">
-            <Array as="points">
-              <mxPoint x="660" y="455" />
-              <mxPoint x="660" y="220" />
-              <mxPoint x="354" y="220" />
-            </Array>
+        <mxCell id="7YdsjWyb_mnEUN1Z27vk-30" edge="1" parent="1" source="7YdsjWyb_mnEUN1Z27vk-13" style="html=1;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endFill=0;dashed=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="7YdsjWyb_mnEUN1Z27vk-8" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;">
+          <mxGeometry relative="1" width="160" x="-0.4945" y="-13" as="geometry">
             <mxPoint as="offset" />
+            <mxPoint x="429" y="513" as="sourcePoint" />
+            <mxPoint x="585" y="450" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="7YdsjWyb_mnEUN1Z27vk-31" edge="1" parent="1" source="7YdsjWyb_mnEUN1Z27vk-12" style="html=1;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endFill=0;dashed=1;rounded=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="7YdsjWyb_mnEUN1Z27vk-14" value="&amp;lt;&amp;lt;include&amp;gt;&amp;gt;">
@@ -140,20 +134,7 @@
             <mxPoint x="500" y="650" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="nota-uc05" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#fff2cc;strokeColor=#d6b656;align=left;verticalAlign=top;spacing=4;fontSize=11;" value="&lt;b&gt;UC05:&lt;/b&gt; exige X-API-Key quando VAULT_API_KEY está definida; sem a chave, responde &lt;b&gt;401&lt;/b&gt;." vertex="1">
-          <mxGeometry height="80" width="230" x="370" y="665" as="geometry" />
-        </mxCell>
-        <mxCell id="nota-uc05-link" edge="1" parent="1" source="nota-uc05" target="7YdsjWyb_mnEUN1Z27vk-11" style="endArrow=none;dashed=1;html=1;strokeColor=#d6b656;">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="nota-escopo" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#f5f5f5;strokeColor=#666666;align=left;verticalAlign=top;spacing=4;fontSize=11;" value="&lt;b&gt;Fora desta modelagem:&lt;/b&gt; recusa por sobrecarga (429) e degradação com Motor indisponível (fail-mode), descritas no README." vertex="1">
-          <mxGeometry height="90" width="230" x="710" y="80" as="geometry" />
-        </mxCell>        <mxCell id="rotulo-extend-06" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;&lt;br&gt;[veredito == inseguro]" vertex="1">
-          <mxGeometry height="40" width="170" x="115" y="375" as="geometry" />
-        </mxCell>
-        <mxCell id="rotulo-extend-07" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;&lt;br&gt;[veredito == inseguro]" vertex="1">
-          <mxGeometry height="40" width="170" x="660" y="500" as="geometry" />
-        </mxCell>      </root>
+      </root>
     </mxGraphModel>
   </diagram>
 </mxfile>

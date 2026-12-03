@@ -1,118 +1,78 @@
 <mxfile host="app.diagrams.net" scale="1" border="0">
-  <diagram id="OH4XGQ9oOf4t9KLgeHxr" name="Diagrama de Container">
-    <mxGraphModel dx="1304" dy="727" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" math="0" shadow="0">
+  <diagram id="OH4XGQ9oOf4t9KLgeHxr" name="Diagrama de Conteiner">
+    <mxGraphModel dx="1304" dy="727" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <object placeholders="1" c4Name="SaturnGate" c4Type="SystemScopeBoundary" c4Application="Software System" label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;&lt;div style=&quot;text-align: left&quot;&gt;%c4Name%&lt;/div&gt;&lt;/b&gt;&lt;/font&gt;&lt;div style=&quot;text-align: left&quot;&gt;[%c4Application%]&lt;/div&gt;" id="boundary">
-          <mxCell parent="1" style="rounded=1;fontSize=11;whiteSpace=wrap;html=1;dashed=1;arcSize=20;fillColor=none;strokeColor=#666666;fontColor=#333333;labelBackgroundColor=none;align=left;verticalAlign=bottom;labelBorderColor=none;spacingTop=0;spacing=10;dashPattern=8 4;metaEdit=1;rotatable=0;perimeter=rectanglePerimeter;noLabel=0;labelPadding=0;allowArrows=0;connectable=0;expand=0;recursiveResize=0;editable=1;pointerEvents=0;absoluteArcSize=1;" vertex="1">
-            <mxGeometry height="580" width="600" x="300" y="40" as="geometry" />
+        <object placeholders="1" c4Name="SaturnGate" c4Type="SystemScopeBoundary" c4Application="Software System" label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;&lt;div style=&quot;text-align: left&quot;&gt;%c4Name%&lt;/div&gt;&lt;/b&gt;&lt;/font&gt;&lt;div style=&quot;text-align: left&quot;&gt;[%c4Application%]&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-9">
+          <mxCell parent="1" style="rounded=1;fontSize=11;whiteSpace=wrap;html=1;dashed=1;arcSize=20;fillColor=none;strokeColor=#666666;fontColor=#333333;labelBackgroundColor=none;align=left;verticalAlign=bottom;labelBorderColor=none;spacingTop=0;spacing=10;dashPattern=8 4;metaEdit=1;rotatable=0;perimeter=rectanglePerimeter;noLabel=0;labelPadding=0;allowArrows=0;connectable=0;expand=0;recursiveResize=0;editable=1;pointerEvents=0;absoluteArcSize=1;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1">
+            <mxGeometry height="480" width="480" x="370" y="40" as="geometry" />
           </mxCell>
         </object>
-        <object placeholders="1" c4Name="Cliente (simulado)" c4Type="Software System" c4Description="Simula a aplicação cliente pelo harness; validação oficial (RN02, D12)." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#cccccc&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="client">
-          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#8C8496;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#736782;metaEdit=1;resizable=0;" vertex="1">
-            <mxGeometry height="120" width="240" x="20" y="120" as="geometry" />
+        <object placeholders="1" c4Name="Lex AI" c4Type="Software System" c4Description="Assistente virtual de IA para as áreas jurídica e contábil. Atua como a aplicação cliente enviando as requisições iniciais." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#cccccc&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-10">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#8C8496;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#736782;metaEdit=1;resizable=0;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1">
+            <mxGeometry height="120" width="240" x="10" y="180" as="geometry" />
           </mxCell>
         </object>
-        <object placeholders="1" c4Name="Gateway de Segurança" c4Type="Container" c4Technology="Golang" c4Description="Aplica DLP por Regex, valida dígitos, controla a admissão do Motor e expõe a consulta do RF09." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#E6E6E6&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="gateway">
-          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;" vertex="1">
-            <mxGeometry height="110" width="240" x="370" y="80" as="geometry" />
+        <object placeholders="1" c4Name="API do LLM" c4Type="Software System" c4Description="Modelo de linguagem externo responsável pelo processamento final. Recebe exclusivamente as requisições que já foram previamente sanitizadas e mascaradas pelo middleware." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#cccccc&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-11">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#8C8496;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#736782;metaEdit=1;resizable=0;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1">
+            <mxGeometry height="120" width="240" x="970" y="180" as="geometry" />
           </mxCell>
         </object>
-        <object placeholders="1" c4Name="Motor de Análise" c4Type="Container" c4Technology="Python / FastAPI" c4Description="NER contextual no prompt e no contexto, classificação semântica e devolução do prompt higienizado." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#E6E6E6&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="motor">
-          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;" vertex="1">
-            <mxGeometry height="110" width="240" x="370" y="300" as="geometry" />
+        <object placeholders="1" c4Name="Gateway de Segurança" c4Type="Container" c4Technology="Golang" c4Description="API Gateway de alta concorrência. Recebe as requisições, aplica DLP rápido via Regex e expõe os endpoints para os desenvolvedores." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#E6E6E6&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-12">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1">
+            <mxGeometry height="120" width="240" x="490" y="80" as="geometry" />
           </mxCell>
         </object>
-        <object placeholders="1" c4Name="Vault de prompts higienizados" c4Type="Container" c4Technology="memória, TTL" c4Description="Prompt higienizado por request_id, com TTL e teto de entradas." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#E6E6E6&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="vault">
-          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;" vertex="1">
-            <mxGeometry height="100" width="200" x="660" y="100" as="geometry" />
+        <object placeholders="1" c4Name="Motor de Análise" c4Type="Container" c4Technology="Python / FastAPI" c4Description="Microsserviço focado em IA. Executa NLP/NER para mascaramento complexo de PII e roda o classificador semântico para barrar injeção de prompts." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%: %c4Technology%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#E6E6E6&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-13">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=11;labelBackgroundColor=none;fillColor=#23A2D9;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#0E7DAD;metaEdit=1;resizable=0;points=[[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0.25,0],[1,0.5,0],[1,0.75,0],[0.75,1,0],[0.5,1,0],[0.25,1,0],[0,0.75,0],[0,0.5,0],[0,0.25,0]];" vertex="1">
+            <mxGeometry height="120" width="240" x="490" y="320" as="geometry" />
           </mxCell>
         </object>
-        <object placeholders="1" c4Name="API do LLM" c4Type="Software System" c4Description="Modelo de linguagem externo. Recebe apenas a requisição já sanitizada e mascarada." label="&lt;font style=&quot;font-size: 16px&quot;&gt;&lt;b&gt;%c4Name%&lt;/b&gt;&lt;/font&gt;&lt;div&gt;[%c4Type%]&lt;/div&gt;&lt;br&gt;&lt;div&gt;&lt;font style=&quot;font-size: 11px&quot;&gt;&lt;font color=&quot;#cccccc&quot;&gt;%c4Description%&lt;/font&gt;&lt;/div&gt;" id="llm">
-          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;labelBackgroundColor=none;fillColor=#8C8496;fontColor=#ffffff;align=center;arcSize=10;strokeColor=#736782;metaEdit=1;resizable=0;" vertex="1">
-            <mxGeometry height="120" width="220" x="980" y="300" as="geometry" />
-          </mxCell>
-        </object>
-        <mxCell id="dev" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" value="Desenvolvedor" vertex="1">
-          <mxGeometry height="100" width="50" x="80" y="470" as="geometry" />
-        </mxCell>
-        <object placeholders="1" c4Type="Relationship" c4Technology="HTTP/JSON" c4Description="Envia requisições brutas" label="" id="e1">
-          <mxCell edge="1" parent="1" source="client" target="gateway" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
-            <mxGeometry relative="1" as="geometry">
+        <object placeholders="1" c4Type="Relationship" c4Technology="HTTP" c4Description="Envia requisições brutas" label="&lt;div style=&quot;text-align: left&quot;&gt;&lt;div style=&quot;text-align: center&quot;&gt;&lt;b&gt;%c4Description%&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;text-align: center&quot;&gt;[%c4Technology%]&lt;/div&gt;&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-14">
+          <mxCell edge="1" parent="1" source="tiAqjdMNrEh5kAXLKZ42-10" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;curved=1;" target="tiAqjdMNrEh5kAXLKZ42-12">
+            <mxGeometry relative="1" width="240" x="-0.4118" y="20" as="geometry">
+              <mxPoint as="offset" />
               <Array as="points">
-                <mxPoint x="300" y="180" />
-                <mxPoint x="300" y="135" />
+                <mxPoint x="400" y="240" />
+                <mxPoint x="400" y="140" />
               </Array>
+              <mxPoint x="210" y="360" as="sourcePoint" />
+              <mxPoint x="450" y="360" as="targetPoint" />
             </mxGeometry>
           </mxCell>
         </object>
-        <object placeholders="1" c4Type="Relationship" c4Technology="HTTP" c4Description="Resposta final ou recusa 403" label="" id="e2">
-          <mxCell edge="1" parent="1" source="gateway" target="client" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=0;exitY=0.75;entryX=1;entryY=0.714;">
-            <mxGeometry relative="1" as="geometry">
-              <Array as="points">
-                <mxPoint x="320" y="162.5" />
-                <mxPoint x="320" y="210" />
-              </Array>
+        <object placeholders="1" c4Type="Relationship" c4Technology="REST / JSON" c4Description="Envia payload para inspeção profunda" label="&lt;div style=&quot;text-align: left&quot;&gt;&lt;div style=&quot;text-align: center&quot;&gt;&lt;b&gt;%c4Description%&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;text-align: center&quot;&gt;[%c4Technology%]&lt;/div&gt;&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-15">
+          <mxCell edge="1" parent="1" source="tiAqjdMNrEh5kAXLKZ42-12" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=0.25;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" target="tiAqjdMNrEh5kAXLKZ42-13">
+            <mxGeometry relative="1" width="240" y="-40" as="geometry">
+              <mxPoint as="offset" />
+              <mxPoint x="570" y="280" as="sourcePoint" />
+              <mxPoint x="810" y="280" as="targetPoint" />
             </mxGeometry>
           </mxCell>
         </object>
-        <object placeholders="1" c4Type="Relationship" c4Technology="HTTP/JSON" c4Description="grava e consulta o prompt higienizado" label="" id="e3">
-          <mxCell edge="1" parent="1" source="gateway" target="vault" style="startArrow=blockThin;startFill=1;endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
-            <mxGeometry relative="1" as="geometry" />
-          </mxCell>
-        </object>
-        <object placeholders="1" c4Type="Relationship" c4Technology="REST/JSON" c4Description="Envia payload para inspeção profunda" label="" id="e4">
-          <mxCell edge="1" parent="1" source="gateway" target="motor" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
-            <mxGeometry relative="1" as="geometry" />
-          </mxCell>
-        </object>
-        <object placeholders="1" c4Type="Relationship" c4Technology="REST/JSON" c4Description="Retorna veredito e prompt higienizado" label="" id="e5">
-          <mxCell edge="1" parent="1" source="motor" target="gateway" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=0.75;exitY=0;entryX=0.75;entryY=1;">
-            <mxGeometry relative="1" as="geometry" />
-          </mxCell>
-        </object>
-        <object placeholders="1" c4Type="Relationship" c4Technology="HTTPS" c4Description="Encaminha requisição aprovada e mascarada" label="" id="e6">
-          <mxCell edge="1" parent="1" source="gateway" target="llm" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.2;entryX=0;entryY=0.5;">
-            <mxGeometry relative="1" as="geometry">
-              <Array as="points">
-                <mxPoint x="930" y="50" />
-                <mxPoint x="930" y="360" />
-              </Array>
+        <object placeholders="1" c4Type="Relationship" c4Technology="REST / JSON" c4Description="Retorna veredito e prompt higienizado" label="&lt;div style=&quot;text-align: left&quot;&gt;&lt;div style=&quot;text-align: center&quot;&gt;&lt;b&gt;%c4Description%&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;text-align: center&quot;&gt;[%c4Technology%]&lt;/div&gt;&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-16">
+          <mxCell edge="1" parent="1" source="tiAqjdMNrEh5kAXLKZ42-13" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=0.75;exitY=0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.75;entryY=1;entryDx=0;entryDy=0;entryPerimeter=0;curved=1;" target="tiAqjdMNrEh5kAXLKZ42-12">
+            <mxGeometry relative="1" width="240" y="-60" as="geometry">
+              <mxPoint as="offset" />
+              <mxPoint x="870" y="420" as="sourcePoint" />
+              <mxPoint x="1110" y="420" as="targetPoint" />
             </mxGeometry>
           </mxCell>
         </object>
-        <object placeholders="1" c4Type="Relationship" c4Technology="HTTP + X-API-Key" c4Description="Consulta o prompt higienizado" label="" id="e7">
-          <mxCell edge="1" parent="1" source="dev" target="gateway" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=0.5;entryX=0;entryY=0.95;">
-            <mxGeometry relative="1" as="geometry">
+        <object placeholders="1" c4Type="Relationship" c4Technology="HTTP" c4Description="Encaminha requisição aprovada e mascarada" label="&lt;div style=&quot;text-align: left&quot;&gt;&lt;div style=&quot;text-align: center&quot;&gt;&lt;b&gt;%c4Description%&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;text-align: center&quot;&gt;[%c4Technology%]&lt;/div&gt;&lt;/div&gt;" id="tiAqjdMNrEh5kAXLKZ42-17">
+          <mxCell edge="1" parent="1" source="tiAqjdMNrEh5kAXLKZ42-12" style="endArrow=blockThin;html=1;fontSize=10;fontColor=#404040;strokeWidth=1;endFill=1;strokeColor=#828282;elbow=vertical;metaEdit=1;endSize=14;startSize=14;jumpStyle=arc;jumpSize=16;rounded=0;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;curved=1;" target="tiAqjdMNrEh5kAXLKZ42-11">
+            <mxGeometry relative="1" width="240" y="10" as="geometry">
+              <mxPoint as="offset" />
               <Array as="points">
-                <mxPoint x="270" y="520" />
-                <mxPoint x="270" y="184.5" />
+                <mxPoint x="840" y="140" />
+                <mxPoint x="840" y="240" />
               </Array>
+              <mxPoint x="880" y="380" as="sourcePoint" />
+              <mxPoint x="1120" y="380" as="targetPoint" />
             </mxGeometry>
           </mxCell>
         </object>
-        <mxCell id="t1" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontSize=11;fontColor=#404040;" value="&lt;b&gt;Envia requisições brutas&lt;/b&gt;&lt;br&gt;[HTTP/JSON]" vertex="1">
-          <mxGeometry height="40" width="240" x="20" y="70" as="geometry" />
-        </mxCell>
-        <mxCell id="t2" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontSize=11;fontColor=#404040;" value="&lt;b&gt;Resposta final ou recusa 403&lt;/b&gt;&lt;br&gt;[HTTP]" vertex="1">
-          <mxGeometry height="40" width="240" x="20" y="250" as="geometry" />
-        </mxCell>
-        <mxCell id="t3" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontColor=#404040;" value="&lt;b&gt;grava e consulta&lt;/b&gt;&lt;br&gt;[HTTP/JSON]" vertex="1">
-          <mxGeometry height="30" width="200" x="660" y="205" as="geometry" />
-        </mxCell>
-        <mxCell id="t4" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontSize=11;fontColor=#404040;" value="&lt;b&gt;payload para inspeção&lt;/b&gt;&lt;br&gt;[REST/JSON]" vertex="1">
-          <mxGeometry height="40" width="160" x="290" y="235" as="geometry" />
-        </mxCell>
-        <mxCell id="t5" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontColor=#404040;" value="&lt;b&gt;veredito + prompt higienizado&lt;/b&gt;&lt;br&gt;[REST/JSON]" vertex="1">
-          <mxGeometry height="40" width="200" x="560" y="255" as="geometry" />
-        </mxCell>
-        <mxCell id="t6" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontColor=#404040;" value="&lt;b&gt;requisição aprovada e mascarada&lt;/b&gt;&lt;br&gt;[HTTPS]" vertex="1">
-          <mxGeometry height="35" width="230" x="680" y="55" as="geometry" />
-        </mxCell>
-        <mxCell id="t7" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontColor=#404040;" value="&lt;b&gt;GET /v1/sanitized/{request_id}&lt;/b&gt;&lt;br&gt;+ X-API-Key [HTTP]" vertex="1">
-          <mxGeometry height="40" width="220" x="60" y="420" as="geometry" />
-        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
