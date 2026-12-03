@@ -67,7 +67,7 @@ harness/corpora/dados/
 *.log
 logs/
 
-# Texto e material de escrita do TCC: documento de trabalho, fora do artefato
+# Material de escrita local (não versionado), fora do artefato
 tcc/
 
 # Sistemas operacionais

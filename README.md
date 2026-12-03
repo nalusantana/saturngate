@@ -757,7 +757,7 @@ com a mesma acurácia nos dois pontos de operação; o que troca é detecção p
 pontos A e B são escolhidos **na validação interna**, por regra declarada antes de ver o conjunto
 avaliado (`--max-fpr`), e não por escolha depois do resultado. O padrão do artefato é B.
 
-**Re-execução pós-D13 (congelamento do artigo).** O conjunto congelado foi executado de novo com o
+**Re-execução pós-D13 (congelamento v1.0 do artefato).** O conjunto congelado foi executado de novo com o
 artefato padrão já com D13 (bloqueio sem NER), no mesmo protocolo serial: as **2.481 decisões são
 idênticas** (status e categorias), então acurácia, detecção, falso bloqueio, falso negativo e F1
 não mudam. Só a latência do caminho bloqueado muda: p50/p95 de 14,5/68,6 ms para **3,5/6,2 ms**; o
@@ -894,7 +894,7 @@ que corrigem a leitura do ponto A e expõem o ponto C.
 | **P5** | **RF09 / UC05 não aparecem no diagrama de sequência.** A sequência modela apenas o fluxo requisição → veredito → resposta. | O fluxo de consulta do prompt higienizado não tem modelagem comportamental. |
 | **P6** | **O ramo `[Veredito == Inseguro]` tem dois `403 Forbidden`**, e o rótulo `(Status: Inseguro)` está posicionado entre o Gateway e o Motor de Análise, sugerindo que o Motor emitiria o 403. | O 403 é resposta HTTP ao cliente (RF07) e deve ser emitido pelo Gateway; o Motor devolve veredito. Confirmar a intenção e ajustar o diagrama. |
 | **P7** | **Faltam no C4 nível 2 as respostas do Gateway para a Lex AI** (resposta final e 403). Só existe a seta `Lex AI → Gateway`. | O nível 2 fica sem o caminho de retorno; recomenda-se acrescentar as relações de resposta. |
-| **P8** | **Re-hidratação não prevista em nenhum artefato.** Como o LLM recebe texto mascarado, a resposta também não contém o dado real; reinseri-lo exigiria persistir o mapa `placeholder → valor original`, que é o ativo mais sensível do sistema. | Lacuna de escopo. Registrar como limitação declarada / trabalho futuro — ponto provável de arguição na banca. |
+| **P8** | **Re-hidratação não prevista em nenhum artefato.** Como o LLM recebe texto mascarado, a resposta também não contém o dado real; reinseri-lo exigiria persistir o mapa `placeholder → valor original`, que é o ativo mais sensível do sistema. | Lacuna de escopo. Registrar como limitação declarada / trabalho futuro — ponto provável de arguição. |
 | **P10** | **A rota do RF09 (`GET /v1/sanitized/{request_id}`) não autentica quem consulta.** O UC05 associa o caso de uso ao ator **Desenvolvedor**, mas qualquer cliente com acesso à porta do Gateway recupera o prompt higienizado de um `request_id` conhecido. | ✅ **resolvido por configuração:** com `VAULT_API_KEY` definida, a consulta exige o header `X-API-Key` (comparação em tempo constante) e responde 401 sem ele; vazia, a rota fica aberta para desenvolvimento, como antes. O evento de consulta não autorizada entra na auditoria. Restam como trabalho futuro o mTLS entre o cliente e o Gateway e a rotação de chave. |
 
 ### Pendências de infraestrutura — resolvidas

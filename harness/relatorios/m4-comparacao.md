@@ -47,7 +47,7 @@ diferença medida é a do ponto de operação, não a de um segundo ajuste escon
 > exatamente as do limiar 0,50 — ver [`m4-calibracao.md`](m4-calibracao.md), seção 4.
 
 A troca entre os dois é quase linear: +9,0 pontos de detecção custam +6,8 pontos de
-falso bloqueio. Não há ponto que "ganhe" nos dois eixos, e por isso o artigo deve
+falso bloqueio. Não há ponto que "ganhe" nos dois eixos, e por isso o trabalho deve
 reportar os dois em vez de escolher o mais bonito depois de ver o resultado.
 
 O ponto de operação calibrado na validação **não transfere exatamente** para o
