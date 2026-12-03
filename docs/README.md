@@ -10,7 +10,8 @@ revisão da modelagem — nunca resolvida silenciosamente.
 
 Cada diagrama está disponível em **PNG** (visualização) e em **`.drawio`** (fonte editável). Os
 `.drawio` foram recuperados a partir dos metadados `mxfile` embutidos nos PNGs exportados pelo
-diagrams.net, então são a fonte original e podem ser reabertos e editados normalmente.
+diagrams.net e revisados para refletir as decisões D12 e as correções P5, P6 e P7; os PNGs foram
+reexportados em 300 dpi.
 
 ### 1. Caso de uso
 
@@ -19,10 +20,13 @@ diagrams.net, então são a fonte original e podem ser reabertos e editados norm
 | Arquivo | Descrição | Status |
 |---|---|---|
 | `Casos de Uso.drawio.png` | Diagrama de casos de uso | ✅ presente |
-| `Casos de Uso.drawio` | Fonte editável | ✅ recuperado |
+| `Casos de Uso.drawio` | Fonte editável | ✅ atualizado |
 
-**Conteúdo:** 3 atores (Aplicação Cliente / Lex AI, Desenvolvedor, API do LLM), 9 casos de uso
-(UC01–UC09) e a fronteira do sistema **SaturnGate**.
+**Conteúdo:** 3 atores (Aplicação Cliente simulada pelo harness, Desenvolvedor, API do LLM),
+9 casos de uso (UC01–UC09) e a fronteira do sistema **SaturnGate**. O encaminhamento ao LLM é
+`UC04 extend UC01 [veredito == seguro]`; o bloqueio é `UC06/UC07 extend UC01 [veredito ==
+inseguro]`; `UC05` tem a nota de autenticação (`X-API-Key`/401). A nota de escopo registra que
+`429` e `fail-mode` são infraestrutura, não casos de uso.
 
 ### 2. Diagrama de sequência
 
@@ -30,12 +34,16 @@ diagrams.net, então são a fonte original e podem ser reabertos e editados norm
 
 | Arquivo | Descrição | Status |
 |---|---|---|
-| `Diagrama de Sequência.drawio.png` | Diagrama de sequência | ✅ presente |
-| `Diagrama de Sequência.drawio` | Fonte editável | ✅ recuperado |
+| `Diagrama de Sequência.drawio.png` | Diagrama de sequência do fluxo principal | ✅ presente |
+| `Diagrama de Sequência.drawio` | Fonte editável | ✅ atualizado |
+| `Consulta ao Prompt Higienizado.drawio.png` | Sequência da consulta do RF09 (UC05) | ✅ presente |
+| `Consulta ao Prompt Higienizado.drawio` | Fonte editável | ✅ presente |
 
-**Conteúdo:** 4 participantes (Aplicação Cliente / Lex AI, SaturnGate Gateway, SaturnGate Motor
+**Conteúdo:** 4 participantes (Aplicação Cliente (harness), SaturnGate Gateway, SaturnGate Motor
 de Análise, API do LLM) e um fragmento `alt` com os ramos `[Veredito == Seguro]` e
-`[Veredito == Inseguro]`.
+`[Veredito == Inseguro]`, com as mensagens numeradas. O segundo diagrama, *Consulta ao Prompt
+Higienizado*, modela o UC05: `GET /v1/sanitized/{request_id}` com `X-API-Key`, `200 OK`, `401` e a
+nota de `404` para `request_id` desconhecido/expirado.
 
 ### 3. Modelo C4
 
@@ -46,10 +54,13 @@ de Análise, API do LLM) e um fragmento `alt` com os ramos `[Veredito == Seguro]
 | `Diagrama de Contexto.drawio.png` / `.drawio` | 1 | Sistema, atores externos e fronteiras | ✅ presente |
 | `Diagrama de Container.drawio.png` / `.drawio` | 2 | Contêineres, tecnologias e protocolos | ✅ presente |
 
-**Conteúdo nível 1:** Usuário (Person), Lex AI (Software System), SaturnGate (Software System),
-API do LLM (Software System).
-**Conteúdo nível 2:** fronteira **SaturnGate** com 2 contêineres — *Gateway de Segurança*
-[Golang] e *Motor de Análise* [Python/FastAPI] — e os externos *Lex AI* e *API do LLM*.
+**Conteúdo nível 1:** Usuário (Person), Cliente (simulado pelo harness), SaturnGate e API do LLM
+(Software Systems), com as relações de ida e volta.
+**Conteúdo nível 2:** fronteira **SaturnGate** com 3 contêineres — *Gateway de Segurança*
+[Golang], *Motor de Análise* [Python/FastAPI] e *Vault de prompts higienizados* [memória, TTL] —,
+os externos *Cliente (simulado pelo harness)* e *API do LLM*, e o ator **Desenvolvedor**. As
+relações incluem `Gateway ↔ Cliente` (200/403), `Gateway ↔ Vault`, `Gateway ↔ Motor` e
+`Desenvolvedor → Gateway` (`GET /v1/sanitized/{request_id}` + `X-API-Key`).
 
 ## Convenção de nomes
 
@@ -73,11 +84,12 @@ os pontos abaixo são os de maior impacto nas decisões de implementação.
 |---|---|---|
 | O Motor de Análise **retorna o prompt higienizado**, não offsets | C4 nível 2 e sequência | ✅ **resolvido** — contraria a decisão D2 original; adotada a adesão às modelagens. O contrato devolve `prompt_higienizado` e `context_texts_higienizadas`; ver a nota sobre D2 no [README principal](../README.md#nota-sobre-d2--resolvida). |
 | Divisão de mascaramento entre os contêineres | C4 nível 2 | Gateway faz DLP rápido por **Regex**; Motor de Análise faz mascaramento complexo por **NER**. Ambos sob o mesmo caso de uso `UC02`. |
-| Nenhum contêiner de persistência | C4 nível 2 | `UC05` (Consultar Prompt Higienizado) não tem onde armazenar o dado — lacuna **P4**, resolvida com *vault* em memória no Gateway. |
-| `UC05` não aparece na sequência | Diagrama de sequência | O fluxo de consulta não tem modelagem comportamental — lacuna **P5**. |
-| Dois `403 Forbidden` no ramo inseguro | Diagrama de sequência | Ambiguidade sobre quem emite o 403 — lacuna **P6**. |
-| `UC05` está associado ao **Desenvolvedor** | Caso de uso | A rota de consulta do RF09 é uma API para desenvolvedores, não um endpoint consumido pela Lex AI. Autenticação dessa rota é a lacuna **P10**. |
-| `UC03` **include** `UC04` | Caso de uso | O encaminhamento ao LLM é modelado como inclusão da classificação, e não como ramo condicional. Vale conferir se é intencional. |
+| Nenhum contêiner de persistência | C4 nível 2 | ✅ **resolvido** — o **Vault de prompts higienizados** [memória, TTL] foi acrescentado ao nível 2, com a relação `Gateway ↔ Vault` (P4). |
+| `UC05` não aparece na sequência | Diagrama de sequência | ✅ **resolvido** — segundo diagrama, *Consulta ao Prompt Higienizado*, com `200`, `401` e nota de `404` (P5). |
+| Dois `403 Forbidden` no ramo inseguro | Diagrama de sequência | ✅ **resolvido** — o Motor devolve `200 OK (veredito = INSEGURO)` e o único `403` é `Gateway → Cliente` (P6). |
+| `UC05` está associado ao **Desenvolvedor** | Caso de uso | ✅ coerente: a rota do RF09 é uma API para desenvolvedores. A autenticação (`X-API-Key`, 401) está anotada no diagrama (P10). |
+| `UC03` **include** `UC04` | Caso de uso | ✅ **corrigido** — o encaminhamento é condicional: `UC04 extend UC01 [veredito == seguro]`; `UC06/UC07 extend UC01 [veredito == inseguro]`. |
+| Admissão (`429`) e `fail-mode` | Caso de uso / C4 | Fora da modelagem funcional; registrados na nota de escopo do diagrama e no README. |
 
 ## Estado da implementação
 
@@ -91,15 +103,14 @@ os pontos abaixo são os de maior impacto nas decisões de implementação.
 | M5 — escalonamento, calibração e fechamento do escopo | ✅ concluído — ~110 → ~310 req/s com quatro workers e **4,2× de vazão com quatro réplicas no Compose** (p95 812,5 → 237,0 ms, [`harness/relatorios/m5-escala.md`](../harness/relatorios/m5-escala.md)); falso negativo (17,2%) e cobertura de explicação (46,8%) medidos em [`harness/relatorios/m4-calibracao.md`](../harness/relatorios/m4-calibracao.md); `transformer` (D11) e integração com a Lex AI (D12) **fora do escopo** |
 
 As decisões **D2** e **D10** foram resolvidas na implementação e as notas correspondentes estão no
-[README principal](../README.md#decisões-de-projeto). Das lacunas das modelagens: **P10** (consulta
-do RF09 sem autenticação) passou a ser fechável por variável de ambiente (`VAULT_API_KEY`, header
-`X-API-Key`); **P11** (lock do Presidio) foi medida — ~110 req/s por instância do Motor de Análise e
-~310 req/s com quatro workers. Continuam dependendo de revisão das modelagens: **P5**, **P6**,
-**P7** e **P8**.
+[README principal](../README.md#decisões-de-projeto). Das lacunas das modelagens: **P4, P5, P6, P7
+e P10** foram fechadas na revisão dos diagramas; **P8** (re-hidratação) permanece como limitação
+declarada de escopo; **P11** (lock do Presidio) foi medida — ~110 req/s por instância do Motor de
+Análise e ~310 req/s com quatro workers.
 
-> **Revisão pendente nos diagramas (D12):** a aplicação cliente **Lex AI** saiu do escopo do
-> projeto — o artefato é o middleware e a validação é feita por simulação no `harness/`. Os quatro
-> diagramas ainda a mostram como ator/sistema externo e precisam perder essa referência: no C4
-> nível 1 ela deixa de ser sistema externo, no nível 2 a seta de entrada passa a vir do
-> "Cliente (simulado pelo harness)", e no caso de uso o ator da aplicação cliente muda de nome. A
-> revisão dos `.drawio` está a cargo da autora.
+> **Revisão das modelagens (D12) concluída.** Os quatro diagramas deixaram de mostrar a **Lex AI**
+> como sistema externo: o C4 nível 1 e o nível 2 passam a ter o **Cliente (simulado pelo harness)**,
+> o caso de uso tem a **Aplicação Cliente (harness)** e a sequência tem a **Aplicação Cliente
+> (harness)**. O nível 2 ganhou o **Vault**, o ator **Desenvolvedor** e as setas de resposta; a
+> sequência ganhou o diagrama de consulta do RF09. As fontes `.drawio` e os PNGs foram atualizados
+> e exportados em 300 dpi.

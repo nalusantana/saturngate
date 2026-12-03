@@ -60,7 +60,7 @@ Fonte: `docs/modelagem/c4/Diagrama de Contexto.drawio`.
 | Elemento | Tipo C4 | Descrição |
 |---|---|---|
 | **Usuário** | Person | Profissionais que utilizam o sistema e alimentam a aplicação com informações sensíveis. |
-| **Lex AI** | Software System | Assistente virtual de IA para as áreas jurídica e contábil. Atua como a aplicação cliente enviando as requisições iniciais. |
+| **Cliente (simulado pelo harness)** | Software System | Reproduz o contrato HTTP do fluxo real; é o ambiente oficial de validação (RN02) e substitui a integração com o assistente (D12). |
 | **SaturnGate** | Software System | Middleware híbrido de guardrails que atua como API Gateway para interceptar, sanitizar e classificar requisições direcionadas a LLMs. |
 | **API do LLM** | Software System | Modelo de linguagem externo. Recebe exclusivamente as requisições já sanitizadas e mascaradas pelo middleware. |
 
@@ -68,8 +68,9 @@ Relacionamentos:
 
 | Origem | Destino | Descrição | Tecnologia |
 |---|---|---|---|
-| Usuário | Lex AI | Alimenta com dados | Interface de Usuário |
-| Lex AI | SaturnGate | Envia requisições direcionadas a LLMs | HTTP |
+| Usuário | Cliente (simulado pelo harness) | Alimenta com dados | Interface de Usuário |
+| Cliente (simulado pelo harness) | SaturnGate | Envia requisições direcionadas a LLMs | HTTP |
+| SaturnGate | Cliente (simulado pelo harness) | Resposta sanitizada ou recusa 403 | HTTP |
 | SaturnGate | API do LLM | Envia a requisição já sanitizada e mascarada | HTTP |
 
 O **Motor de Análise não aparece no nível 1**: é um contêiner interno do SaturnGate e só é
@@ -80,34 +81,42 @@ detalhado no nível 2.
 ![Diagrama de Container](<docs/modelagem/c4/Diagrama de Container.drawio.png>)
 
 Fonte: `docs/modelagem/c4/Diagrama de Container.drawio`. Fronteira do sistema: **SaturnGate**.
-Externos: **Lex AI**, **API do LLM**.
+Externos: **Cliente (simulado pelo harness)**, **API do LLM** e o ator **Desenvolvedor**. Dentro da
+fronteira, além do Gateway e do Motor, está o **Vault de prompts higienizados** (RF09/UC05).
 
 ```
                      ┌──────────────────────┐        ┌──────────────────┐
    ┌──────────┐      │   SaturnGate         │        │                  │
-   │  Lex AI  │─────▶│                      │        │   API do LLM     │
-   └──────────┘ HTTP │ ┌──────────────────┐ │  HTTP  │                  │
+   │ Cliente  │─────▶│                      │        │   API do LLM     │
+   └──────────┘ HTTP │ ┌──────────────────┐ │ HTTPS  │                  │
  "requisições       │ │ Gateway de       │─┼───────▶│                  │
   brutas"           │ │ Segurança        │ │        └──────────────────┘
                      │ │ [Golang]         │ │       "requisição aprovada
-                     │ └────────┬─────────┘ │        e mascarada"
-                     │          │ REST/JSON │
-                     │          ▼           │
-                     │ ┌──────────────────┐ │
-                     │ │ Motor de Análise │ │
-                     │ │ [Python/FastAPI] │ │
-                     │ └──────────────────┘ │
+                     │ └───┬─────────┬────┘ │        e mascarada"
+                     │     │ REST    │      │
+                     │     ▼         ▼      │
+                     │ ┌─────────┐ ┌───────┐│
+                     │ │ Motor   │ │ Vault ││
+                     │ │[Python] │ │[mem.] ││
+                     │ └─────────┘ └───────┘│
                      └──────────────────────┘
 ```
+
+> Versão simplificada: o diagrama oficial inclui as setas de resposta
+> `Gateway → Cliente` e `Gateway → Vault`, e o ator **Desenvolvedor**
+> consultando `GET /v1/sanitized/{request_id}` com `X-API-Key`.
 
 Relacionamentos entre contêineres:
 
 | Origem | Destino | Descrição | Tecnologia |
 |---|---|---|---|
-| Lex AI | Gateway de Segurança | Envia requisições brutas | HTTP |
+| Cliente (simulado pelo harness) | Gateway de Segurança | Envia requisições brutas | HTTP / JSON |
+| Gateway de Segurança | Cliente (simulado pelo harness) | Resposta final (200) ou recusa (403) | HTTP |
 | Gateway de Segurança | Motor de Análise | Envia payload para inspeção profunda | REST / JSON |
 | Motor de Análise | Gateway de Segurança | **Retorna veredito e prompt higienizado** | REST / JSON |
-| Gateway de Segurança | API do LLM | Encaminha requisição aprovada e mascarada | HTTP |
+| Gateway de Segurança | Vault de prompts higienizados | Grava e consulta o prompt higienizado | HTTP / JSON |
+| Desenvolvedor | Gateway de Segurança | `GET /v1/sanitized/{request_id}` + `X-API-Key` | HTTP |
+| Gateway de Segurança | API do LLM | Encaminha requisição aprovada e mascarada | HTTPS |
 
 ---
 
@@ -117,9 +126,10 @@ Relacionamentos entre contêineres:
 
 Derivado de `docs/modelagem/sequencia/Diagrama de Sequência.drawio`.
 
-**Participantes:** Aplicação Cliente (Lex AI, ator) · SaturnGate Gateway · SaturnGate Motor de
+**Participantes:** Aplicação Cliente (harness, ator) · SaturnGate Gateway · SaturnGate Motor de
 Análise · API do LLM. O fluxo é dividido por um fragmento `alt` com as condições
-`[Veredito == Seguro]` e `[Veredito == Inseguro]`.
+`[Veredito == Seguro]` e `[Veredito == Inseguro]`. As mensagens estão numeradas no diagrama para
+deixar explícito quem responde o quê.
 
 ### Ramo seguro — `[Veredito == Seguro]`
 
@@ -138,11 +148,29 @@ Análise · API do LLM. O fluxo é dividido por um fragmento `alt` com as condi�
 
 | # | Mensagem | Origem → Destino |
 |---|---|---|
-| 1 | `403 Forbidden (Status: Inseguro)` | ver ⚠️ lacuna P6 |
+| 1 | `200 OK (veredito = INSEGURO)` | Motor de Análise → Gateway |
 | 2 | `Gerar Log de Segurança` (auto-mensagem) | Gateway |
 | 3 | `403 Forbidden (Aviso de violação)` | Gateway → Aplicação Cliente |
 
-O LLM **não é acionado** no ramo inseguro (RF07).
+O Motor devolve **veredito**, não HTTP: o `403` nasce no Gateway, que é quem responde ao cliente
+(RF07). O LLM **não é acionado** no ramo inseguro.
+
+### Consulta ao prompt higienizado — `[RF09 / UC05]`
+
+Derivado de `docs/modelagem/sequencia/Consulta ao Prompt Higienizado.drawio`.
+
+![Consulta ao Prompt Higienizado](<docs/modelagem/sequencia/Consulta ao Prompt Higienizado.drawio.png>)
+
+| # | Mensagem | Origem → Destino |
+|---|---|---|
+| 1 | `GET /v1/sanitized/{request_id}` + `X-API-Key` | Desenvolvedor → Gateway |
+| 2 | `Consulta o registro` | Gateway → Vault |
+| 3 | `Prompt higienizado (ou não encontrado)` | Vault → Gateway |
+| 4 | `200 OK (prompt_higienizado)` — `[chave válida]` | Gateway → Desenvolvedor |
+| 5 | `401 Unauthorized` — `[chave ausente ou incorreta]` | Gateway → Desenvolvedor |
+
+Se o `request_id` não existir ou tiver expirado, o Gateway responde `404 Not Found` (nota no
+diagrama). A chave só é exigida quando `VAULT_API_KEY` está definida.
 
 ---
 
@@ -156,8 +184,8 @@ Fonte: `docs/modelagem/caso-de-uso/Casos de Uso.drawio`.
 
 | Ator | Papel |
 |---|---|
-| **Aplicação Cliente / Lex AI** | Envia as requisições de IA ao middleware |
-| **Desenvolvedor** | Consulta o prompt previamente higienizado |
+| **Aplicação Cliente (simulada pelo harness)** | Envia as requisições de IA ao middleware |
+| **Desenvolvedor** | Consulta o prompt previamente higienizado (rota do RF09) |
 | **API do LLM** | Recebe as requisições aprovadas e devolve a resposta gerada |
 
 ### Casos de uso
@@ -177,20 +205,26 @@ Fonte: `docs/modelagem/caso-de-uso/Casos de Uso.drawio`.
 ### Relacionamentos
 
 - `UC01` **include** → `UC02`, `UC03`
-- `UC03` **include** → `UC04`
-- `UC06` **extend** ← `UC03` · `UC07` **extend** ← `UC03`
+- `UC04` **extend** ← `UC01` `[veredito == seguro]`
+- `UC06` **extend** ← `UC01` · `UC07` **extend** ← `UC01` `[veredito == inseguro]`
 - `UC06` **include** → `UC08`, `UC09`
 - `UC07` **include** → `UC08`, `UC09`
 
 ### Associações
 
-- Aplicação Cliente / Lex AI — `UC01`
+- Aplicação Cliente (simulada pelo harness) — `UC01`
 - Desenvolvedor — `UC05`
 - API do LLM — `UC04`
 
 > **Observação:** `UC02` cobre tanto o mascaramento por Regex (RF02, no Gateway) quanto o
 > mascaramento contextual por NER (RF03, no Motor de Análise). A modelagem trata o mascaramento
 > como **um único caso de uso** distribuído entre dois contêineres.
+>
+> **`UC05` (RF09):** exige `X-API-Key` quando `VAULT_API_KEY` está definida; sem a chave, responde
+> `401`, e um `request_id` desconhecido ou expirado responde `404`.
+>
+> **Fora desta modelagem:** recusa por sobrecarga (`429`) e degradação com o Motor indisponível
+> (`FAIL_MODE`) são comportamentos de infraestrutura descritos neste README, não casos de uso.
 
 ---
 
@@ -890,10 +924,10 @@ que corrigem a leitura do ponto A e expõem o ponto C.
 
 | # | Lacuna | Impacto |
 |---|---|---|
-| **P4** | **RF09 / UC05 não têm armazenamento modelado.** O C4 nível 2 não possui contêiner de persistência, mas UC05 exige que o Desenvolvedor consulte o prompt higienizado. | ✅ **resolvido** com *vault* em memória no Gateway, com TTL e teto de entradas (`VAULT_MAX_ENTRIES`, com descarte da mais antiga) configuráveis. Limitação conhecida: volátil (perde o conteúdo em restart) e não escala horizontalmente. Registrar como tal na defesa, ou promover a cache externo em trabalho futuro. |
-| **P5** | **RF09 / UC05 não aparecem no diagrama de sequência.** A sequência modela apenas o fluxo requisição → veredito → resposta. | O fluxo de consulta do prompt higienizado não tem modelagem comportamental. |
-| **P6** | **O ramo `[Veredito == Inseguro]` tem dois `403 Forbidden`**, e o rótulo `(Status: Inseguro)` está posicionado entre o Gateway e o Motor de Análise, sugerindo que o Motor emitiria o 403. | O 403 é resposta HTTP ao cliente (RF07) e deve ser emitido pelo Gateway; o Motor devolve veredito. Confirmar a intenção e ajustar o diagrama. |
-| **P7** | **Faltam no C4 nível 2 as respostas do Gateway para a Lex AI** (resposta final e 403). Só existe a seta `Lex AI → Gateway`. | O nível 2 fica sem o caminho de retorno; recomenda-se acrescentar as relações de resposta. |
+| **P4** | **RF09 / UC05 não têm armazenamento modelado.** O C4 nível 2 não possui contêiner de persistência, mas UC05 exige que o Desenvolvedor consulte o prompt higienizado. | ✅ **resolvido** com *vault* em memória no Gateway, **representado no C4 nível 2**, com TTL e teto de entradas (`VAULT_MAX_ENTRIES`, com descarte da mais antiga) configuráveis. Limitação conhecida: volátil (perde o conteúdo em restart) e não escala horizontalmente. Registrar como tal na defesa, ou promover a cache externo em trabalho futuro. |
+| **P5** | **RF09 / UC05 não aparecem no diagrama de sequência.** A sequência modela apenas o fluxo requisição → veredito → resposta. | ✅ **resolvido** — segundo diagrama de sequência, *Consulta ao Prompt Higienizado*, com os ramos `200 OK`, `401 Unauthorized` e a nota de `404` para `request_id` desconhecido/expirado. |
+| **P6** | **O ramo `[Veredito == Inseguro]` tem dois `403 Forbidden`**, e o rótulo `(Status: Inseguro)` está posicionado entre o Gateway e o Motor de Análise, sugerindo que o Motor emitiria o 403. | ✅ **resolvido** — o Motor devolve `200 OK (veredito = INSEGURO)` e o único `403 Forbidden` é `Gateway → Cliente` (`Aviso de violação`); o Motor não emite HTTP de recusa. |
+| **P7** | **Faltam no C4 nível 2 as respostas do Gateway para a Lex AI** (resposta final e 403). Só existe a seta `Lex AI → Gateway`. | ✅ **resolvido** — relações `Gateway → Cliente` (`Resposta final ou recusa 403`) e `Gateway → Vault` no C4 nível 2; o cliente passou a ser o **Cliente (simulado pelo harness)** (D12). |
 | **P8** | **Re-hidratação não prevista em nenhum artefato.** Como o LLM recebe texto mascarado, a resposta também não contém o dado real; reinseri-lo exigiria persistir o mapa `placeholder → valor original`, que é o ativo mais sensível do sistema. | Lacuna de escopo. Registrar como limitação declarada / trabalho futuro — ponto provável de arguição. |
 | **P10** | **A rota do RF09 (`GET /v1/sanitized/{request_id}`) não autentica quem consulta.** O UC05 associa o caso de uso ao ator **Desenvolvedor**, mas qualquer cliente com acesso à porta do Gateway recupera o prompt higienizado de um `request_id` conhecido. | ✅ **resolvido por configuração:** com `VAULT_API_KEY` definida, a consulta exige o header `X-API-Key` (comparação em tempo constante) e responde 401 sem ele; vazia, a rota fica aberta para desenvolvimento, como antes. O evento de consulta não autorizada entra na auditoria. Restam como trabalho futuro o mTLS entre o cliente e o Gateway e a rotação de chave. |
 
